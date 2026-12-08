@@ -1,0 +1,52 @@
+# חיבור החשבונות החיצוניים
+
+M1 נבנה ונבדק בלי חשבונות אמיתיים. כדי שהאפליקציה תעבוד באמת צריך שלושה חשבונות. אפשר לעשות את זה בכל שלב, לפי הסדר הזה.
+
+> אף פעם לא שומרים סיסמאות או מפתחות סודיים ב-Git. רק `VITE_SUPABASE_URL` ו-`VITE_SUPABASE_PUBLISHABLE_KEY` ציבוריים, וגם הם נכנסים ל-`.env.local` או להגדרות Cloudflare, לא לקוד.
+
+## 1. Supabase (מסד נתונים והתחברות)
+
+צריך שני פרויקטים נפרדים: `macharkach-dev` לפיתוח ו-`macharkach-prod` ל-production (architecture.md סעיף 17).
+
+1. נרשמים ב-https://supabase.com ויוצרים פרויקט. אזור מומלץ: הקרוב לישראל (למשל Frankfurt).
+2. **Project Settings → API**: מעתיקים את `Project URL` ואת ה-`publishable` key אל `.env.local`.
+3. מריצים את ה-migrations (מתוך תיקיית הפרויקט):
+   ```bash
+   npx supabase login
+   npx supabase link --project-ref <project-ref>
+   npx supabase db push
+   ```
+4. **Authentication → Sign In / Providers → Email**: להשאיר את "Confirm email" פעיל.
+5. **Authentication → URL Configuration**:
+   - Site URL: כתובת האפליקציה (בפיתוח `http://localhost:5173`).
+   - Redirect URLs: להוסיף בדיוק את `<כתובת>/auth/callback` ואת `<כתובת>/auth/reset`, לכל סביבה.
+6. (מומלץ לפני בטא) **Authentication → SMTP**: לחבר שירות מייל, כי שירות המייל המובנה מוגבל במספר ההודעות.
+
+## 2. Google (התחברות עם Google)
+
+1. ב-https://console.cloud.google.com יוצרים פרויקט.
+2. **APIs & Services → OAuth consent screen**: שם האפליקציה "מחרכך", הרשאות בסיסיות בלבד (email, profile, openid).
+3. **Credentials → Create credentials → OAuth client ID → Web application**.
+   - Authorized redirect URI: `https://<project-ref>.supabase.co/auth/v1/callback`
+4. מעתיקים את Client ID ו-Client Secret אל Supabase: **Authentication → Providers → Google**. (הסוד נשאר רק ב-Supabase.)
+
+חיבור Google Calendar הוא הרשאה נפרדת ויגיע ב-M11.
+
+## 3. Cloudflare Pages (אירוח)
+
+1. נרשמים ב-https://dash.cloudflare.com → **Workers & Pages → Create → Pages → Connect to Git** ובוחרים את ה-repo.
+2. Build command: `npm run build` · Output directory: `dist`.
+3. **Settings → Environment variables**: מוסיפים `VITE_SUPABASE_URL` ו-`VITE_SUPABASE_PUBLISHABLE_KEY`.
+   - Production: ערכי `macharkach-prod`.
+   - Preview: ערכי `macharkach-dev` בלבד (לעולם לא production).
+   - אופציונלי: `VITE_SUPPORT_EMAIL` לקישור "יצירת קשר" במסך אודות.
+4. אחרי הפריסה מוסיפים את הכתובת שקיבלתם (`https://<name>.pages.dev`) ל-Site URL ול-Redirect URLs ב-Supabase.
+5. הקבצים `public/_redirects` ו-`public/_headers` כבר מגדירים ניתוב SPA וכותרות אבטחה.
+
+## בדיקת smoke אחרי פריסה
+
+1. הרשמה במייל → מגיע מייל אימות → לחיצה על הקישור → מסך הסכמות/היכרות.
+2. דילוג על היכרות → בית עם ברכה ומשפט השראה.
+3. הגדרות → אודות → חזרה להגדרות.
+4. התנתקות → כניסה עם Google → לא מופיע שום מידע מהחשבון הקודם.
+5. "שכחת סיסמה?" → מגיע מייל → בחירת סיסמה חדשה → התחברות איתה.
