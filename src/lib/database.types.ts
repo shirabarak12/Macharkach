@@ -1,4 +1,4 @@
-// Database types for the M1 schema.
+// Database types for the M1-M3 schema.
 // Once a Supabase project exists, regenerate with:
 //   npx supabase gen types typescript --project-id <ref> > src/lib/database.types.ts
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[];
@@ -24,6 +24,37 @@ type TaskTableRow = {
   created_at: string;
   updated_at: string;
   version: number;
+  parent_id: string | null;
+  recurrence_id: string | null;
+  occurrence_key: string | null;
+  occurrence_detached: boolean;
+};
+
+type RecurrenceRuleTableRow = {
+  id: string;
+  owner_id: string;
+  frequency: string;
+  repeat_interval: number;
+  weekdays: number[] | null;
+  anchor_local: string;
+  until_date: string | null;
+  max_count: number | null;
+  timezone: string;
+  template: Json;
+  generated_until: string | null;
+  previous_rule_id: string | null;
+  replaced_by: string | null;
+  stopped_at: string | null;
+  created_at: string;
+  updated_at: string;
+  version: number;
+};
+
+export type TaskMetaRow = {
+  task_id: string;
+  subtasks_total: number;
+  subtasks_done: number;
+  prerequisites: Array<{ id: string; title: string; status: string }>;
 };
 
 export type Database = {
@@ -99,6 +130,18 @@ export type Database = {
         Update: never;
         Relationships: [];
       };
+      recurrence_rules: {
+        Row: RecurrenceRuleTableRow;
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
+      task_dependencies: {
+        Row: { task_id: string; depends_on_id: string; owner_id: string; created_at: string };
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
       inspiration_messages: {
         Row: { id: string; text: string; sort_order: number; active: boolean; created_at: string };
         Insert: never;
@@ -117,9 +160,37 @@ export type Database = {
         Returns: TaskTableRow;
       };
       task_delete: {
-        Args: { p_id: string; p_expected_version: number; p_operation_id: string };
+        Args: { p_id: string; p_expected_version: number; p_operation_id: string; p_remove_dependencies?: boolean };
         Returns: TaskTableRow;
       };
+      recurrence_create: {
+        Args: { p_rule: Json; p_template: Json; p_task_id: string | null; p_expected_version: number | null; p_operation_id: string };
+        Returns: TaskTableRow;
+      };
+      recurrence_update_future: {
+        Args: {
+          p_rule_id: string;
+          p_from_day: string;
+          p_rule: Json;
+          p_template: Json;
+          p_expected_version: number;
+          p_operation_id: string;
+        };
+        Returns: RecurrenceRuleTableRow;
+      };
+      recurrence_stop: {
+        Args: {
+          p_rule_id: string;
+          p_from_day: string;
+          p_expected_version: number;
+          p_remove_dependencies: boolean;
+          p_operation_id: string;
+        };
+        Returns: number;
+      };
+      recurrence_catch_up: { Args: Record<string, never>; Returns: number };
+      dependency_set: { Args: { p_task_id: string; p_prerequisites: string[]; p_operation_id: string }; Returns: number };
+      task_meta: { Args: { p_ids: string[] }; Returns: TaskMetaRow[] };
       task_restore: {
         Args: { p_id: string; p_operation_id: string };
         Returns: TaskTableRow;
@@ -155,3 +226,4 @@ export type Preferences = Database['public']['Tables']['preferences']['Row'];
 export type InspirationMessage = Database['public']['Tables']['inspiration_messages']['Row'];
 export type Category = Database['public']['Tables']['categories']['Row'];
 export type Task = TaskTableRow;
+export type RecurrenceRule = RecurrenceRuleTableRow;

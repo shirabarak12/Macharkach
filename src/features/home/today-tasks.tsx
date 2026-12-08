@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button';
 import { ErrorNotice, Loading } from '@/components/ui/status';
 import { useToast } from '@/components/ui/toast';
 import { useCategories } from '@/features/categories/api';
-import { useTaskList, useTaskMutations } from '@/features/tasks/api';
+import { useTaskList, useTaskMeta, useTaskMutations } from '@/features/tasks/api';
 import { TaskItem } from '@/features/tasks/task-item';
 import { useTaskActions } from '@/features/tasks/use-task-actions';
 import { useToday } from '@/features/tasks/use-today';
@@ -22,6 +22,7 @@ export function TodayTasks() {
   const [error, setError] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const tasks = list.data?.pages.flat() ?? [];
+  const meta = useTaskMeta(tasks.map((t) => t.id));
   const byId = new Map((categories.data ?? []).map((c) => [c.id, c]));
 
   const add = async () => {
@@ -108,6 +109,7 @@ export function TodayTasks() {
               today={today}
               now={now}
               busy={actions.busy}
+              meta={meta.data?.get(t.id)}
               onToggle={actions.toggle}
             />
           ))}

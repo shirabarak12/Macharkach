@@ -7,7 +7,7 @@ import { SelectField } from '@/components/ui/select';
 import { ErrorNotice, Loading } from '@/components/ui/status';
 import { useCategories } from '@/features/categories/api';
 import { DATE_FILTERS, type DateFilter } from '@shared/tasks';
-import { useTaskList, type TaskFilters } from './api';
+import { useTaskList, useTaskMeta, type TaskFilters } from './api';
 import { TaskItem } from './task-item';
 import { useTaskActions } from './use-task-actions';
 import { useToday } from './use-today';
@@ -41,6 +41,7 @@ export function TasksPage() {
   );
   const list = useTaskList(filters);
   const tasks = list.data?.pages.flat() ?? [];
+  const meta = useTaskMeta(tasks.map((t) => t.id));
   const byId = new Map((categories.data ?? []).map((c) => [c.id, c]));
   const anyFilter = Boolean(filters.query || filters.categoryId || filters.status || filters.date);
 
@@ -152,6 +153,7 @@ export function TasksPage() {
                   today={today}
                   now={now}
                   busy={actions.busy}
+                  meta={meta.data?.get(t.id)}
                   onToggle={actions.toggle}
                   onDelete={actions.remove}
                 />
@@ -168,6 +170,7 @@ export function TasksPage() {
         )}
       </section>
 
+      {actions.dialog}
       <Link to="/tasks/trash" className="inline-flex items-center gap-s2 min-h-touch w-fit">
         <Trash className="size-5" aria-hidden={true} />
         משימות שנמחקו (סל מחזור)

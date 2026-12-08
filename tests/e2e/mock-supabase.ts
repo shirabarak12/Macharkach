@@ -1,4 +1,5 @@
 import type { Page, Route } from '@playwright/test';
+import { occurrenceDays, type RecurrenceRuleInput } from '../../shared/recurrence';
 
 // A small in-memory stand-in for Supabase Auth + PostgREST, used only by E2E tests.
 // It mimics the HTTP contract that @supabase/supabase-js uses. Real RLS is tested in supabase/tests.
@@ -41,6 +42,13 @@ export type MockTask = {
   urgency: number | null; importance: number | null; due_date: string | null; due_at: string | null;
   scheduled_start: string | null; scheduled_end: string | null; duration_minutes: number | null; timezone: string | null;
   completed_at: string | null; deleted_at: string | null; created_by: string; created_at: string; updated_at: string; version: number;
+  parent_id: string | null; recurrence_id: string | null; occurrence_key: string | null; occurrence_detached: boolean;
+};
+export type MockRule = {
+  id: string; owner_id: string; frequency: string; repeat_interval: number; weekdays: number[] | null; anchor_local: string;
+  until_date: string | null; max_count: number | null; timezone: string; template: Record<string, unknown>;
+  generated_until: string | null; previous_rule_id: string | null; replaced_by: string | null; stopped_at: string | null;
+  created_at: string; updated_at: string; version: number;
 };
 
 function localDayIn(iso: string, tz: string) {
@@ -55,10 +63,14 @@ export class MockSupabase {
   users = new Map<string, MockUser>();
   categories: MockCategory[] = [];
   tasks: MockTask[] = [];
+  rules: MockRule[] = [];
+  deps: Array<{ task_id: string; depends_on_id: string; owner_id: string }> = [];
   private clock = 0;
   current: MockUser | null = null;
   calls: Array<{ method: string; path: string; body: unknown }> = [];
   timezone = 'Asia/Jerusalem';
+  /** The local day the recurring-task window uses; set it to match page.clock. */
+  fixedToday: string | null = null;
   failInspiration = false;
 
   addUser(u: Partial<MockUser> & { email: string; password: string }) {
@@ -93,12 +105,80 @@ export class MockSupabase {
       id: crypto.randomUUID(), owner_id: user.id, title: '', description: null, category_id: null, status: 'not_started',
       urgency: null, importance: null, due_date: null, due_at: null, scheduled_start: null, scheduled_end: null,
       duration_minutes: null, timezone: null, completed_at: null, deleted_at: null, created_by: user.id,
-      created_at: created, updated_at: created, version: 1, ...f,
+      created_at: created, updated_at: created, version: 1,
+      parent_id: null, recurrence_id: null, occurrence_key: null, occurrence_detached: false, ...f,
     } as MockTask;
   }
 
-  private pgError(route: Route, code: string, message: string, status = 400) {
-    return this.json(route, status, { code, message, details: null, hint: null });
+  private pgError(route: Route, code: string, message: string, status = 400, details: string | null = null) {
+    return this.json(route, status, { code, message, details, hint: null });
+  }
+
+  today() {
+    if (this.fixedToday) return this.fixedToday;
+    return localDayIn(new Date().toISOString(), this.timezone);
+  }
+
+  private ruleInput(r: MockRule): RecurrenceRuleInput {
+    return {
+      frequency: r.frequency as RecurrenceRuleInput['frequency'], interval: r.repeat_interval, weekdays: r.weekdays, start: r.anchor_local,
+      end_kind: r.max_count ? 'count' : r.until_date ? 'until' : 'none', until: r.until_date, count: r.max_count,
+    };
+  }
+
+  /** Same window as the database: every occurrence up to today, plus the next one. */
+  private windowDays(r: MockRule) {
+    const today = this.today();
+    const all = occurrenceDays(this.ruleInput(r), addDay(today > r.anchor_local ? today : r.anchor_local, 800), 2000);
+    const past = all.filter((d) => d <= today);
+    const next = all.find((d) => d > today);
+    return next ? [...past, next] : past;
+  }
+
+  private occurrenceFields(r: MockRule, day: string): Partial<MockTask> {
+    const t = r.template as { title: string; description?: string | null; category_id?: string | null; urgency?: number | null; importance?: number | null; duration_minutes?: number | null; due_time?: string | null };
+    return {
+      title: t.title, description: t.description ?? null, category_id: t.category_id ?? null, urgency: t.urgency ?? null,
+      importance: t.importance ?? null, duration_minutes: t.duration_minutes ?? null, timezone: r.timezone,
+      due_date: t.due_time ? null : day, due_at: null,
+    };
+  }
+
+  private materialize(me: MockUser, r: MockRule) {
+    if (r.stopped_at || r.replaced_by) return 0;
+    let n = 0;
+    for (const day of this.windowDays(r)) {
+      if (r.generated_until && day <= r.generated_until) continue;
+      if (this.tasks.some((t) => t.recurrence_id === r.id && t.occurrence_key === day)) continue;
+      this.tasks.push(this.newTask(me, { ...this.occurrenceFields(r, day), recurrence_id: r.id, occurrence_key: day }));
+      n++;
+    }
+    const last = this.windowDays(r).at(-1);
+    if (last && (!r.generated_until || last > r.generated_until)) r.generated_until = last;
+    return n;
+  }
+
+  private newRule(me: MockUser, rule: RecurrenceRuleInput, template: Record<string, unknown>, previous: string | null): MockRule {
+    const r: MockRule = {
+      id: crypto.randomUUID(), owner_id: me.id, frequency: rule.frequency, repeat_interval: rule.interval,
+      weekdays: rule.frequency === 'weekly' ? rule.weekdays : null, anchor_local: rule.start,
+      until_date: rule.end_kind === 'until' ? rule.until : null, max_count: rule.end_kind === 'count' ? rule.count : null,
+      timezone: this.timezone, template, generated_until: null, previous_rule_id: previous, replaced_by: null, stopped_at: null,
+      created_at: new Date().toISOString(), updated_at: '', version: 1,
+    };
+    this.rules.push(r);
+    return r;
+  }
+
+  /** Seeds a recurring series (test setup). */
+  addSeries(user: MockUser, rule: RecurrenceRuleInput, template: Record<string, unknown>) {
+    const r = this.newRule(user, rule, template, null);
+    this.materialize(user, r);
+    return r;
+  }
+
+  private dependents(id: string) {
+    return this.deps.filter((d) => d.depends_on_id === id && this.tasks.some((t) => t.id === d.task_id && !t.deleted_at)).length;
   }
 
   private ownTask(me: MockUser, id: string, allowDeleted = false) {
@@ -296,6 +376,16 @@ export class MockSupabase {
         return this.json(route, 200, c ? [{ id: c.id }] : []);
       }
     }
+    if (path === '/rest/v1/tasks' && method === 'GET' && url.searchParams.has('parent_id')) {
+      const pid = (url.searchParams.get('parent_id') ?? '').replace(/^eq\./, '');
+      return this.json(route, 200, this.tasks.filter((t) => t.parent_id === pid && t.owner_id === me.id && !t.deleted_at));
+    }
+    if (path === '/rest/v1/recurrence_rules' && method === 'GET') {
+      const id = (url.searchParams.get('id') ?? '').replace(/^eq\./, '');
+      const r = this.rules.find((x) => x.id === id && x.owner_id === me.id);
+      if (single) return r ? this.json(route, 200, r) : this.json(route, 406, { code: 'PGRST116', message: 'no rows' });
+      return this.json(route, 200, r ? [r] : []);
+    }
     if (path === '/rest/v1/tasks' && method === 'GET') {
       const id = (url.searchParams.get('id') ?? '').replace(/^eq\./, '');
       const t = this.tasks.find((x) => x.id === id && x.owner_id === me.id && !x.deleted_at);
@@ -307,7 +397,7 @@ export class MockSupabase {
       const today = String(a.p_today);
       const q = typeof a.p_query === 'string' ? a.p_query.toLowerCase() : '';
       const dayOf = (t: MockTask) => [t.due_date, t.due_at && localDayIn(t.due_at, this.timezone), t.scheduled_start && localDayIn(t.scheduled_start, this.timezone)].filter(Boolean) as string[];
-      let rows = this.tasks.filter((t) => t.owner_id === me.id && (a.p_deleted ? Boolean(t.deleted_at) : !t.deleted_at));
+      let rows = this.tasks.filter((t) => t.owner_id === me.id && (a.p_deleted ? Boolean(t.deleted_at) : !t.deleted_at && !t.parent_id));
       if (q) rows = rows.filter((t) => t.title.toLowerCase().includes(q) || (t.description ?? '').toLowerCase().includes(q));
       if (a.p_category) rows = rows.filter((t) => t.category_id === a.p_category);
       if (a.p_status === 'open') rows = rows.filter((t) => t.status !== 'completed');
@@ -326,6 +416,11 @@ export class MockSupabase {
     }
     if (path === '/rest/v1/rpc/task_save') {
       const a = body as { p_id: string | null; p_fields: Partial<MockTask>; p_expected_version: number | null };
+      if (!a.p_id && a.p_fields.parent_id) {
+        const parent = this.ownTask(me, a.p_fields.parent_id);
+        if (!parent) return this.pgError(route, 'MK404', 'task not found');
+        if (parent.parent_id) return this.pgError(route, 'MK422', 'a subtask cannot have subtasks');
+      }
       const f = a.p_fields;
       if (!f.title || !String(f.title).trim()) return this.pgError(route, '23514', 'tasks_title_check');
       if (f.category_id && !this.categories.some((c) => c.id === f.category_id && c.user_id === me.id && !c.archived_at)) {
@@ -340,7 +435,9 @@ export class MockSupabase {
       const t = this.ownTask(me, a.p_id);
       if (!t) return this.pgError(route, 'MK404', 'task not found');
       if (t.version !== a.p_expected_version) return this.pgError(route, 'MK409', 'task changed elsewhere');
-      Object.assign(t, f, { status, version: t.version + 1, completed_at: status === 'completed' ? (t.completed_at ?? new Date().toISOString()) : null });
+      const { parent_id: _ignored, ...rest } = f;
+      void _ignored;
+      Object.assign(t, rest, { status, occurrence_detached: Boolean(t.recurrence_id), version: t.version + 1, completed_at: status === 'completed' ? (t.completed_at ?? new Date().toISOString()) : null });
       return this.json(route, 200, t);
     }
     if (path === '/rest/v1/rpc/task_complete') {
@@ -354,10 +451,15 @@ export class MockSupabase {
       return this.json(route, 200, t);
     }
     if (path === '/rest/v1/rpc/task_delete') {
-      const a = body as { p_id: string; p_expected_version: number };
+      const a = body as { p_id: string; p_expected_version: number; p_remove_dependencies?: boolean };
       const t = this.ownTask(me, a.p_id);
       if (!t) return this.pgError(route, 'MK404', 'task not found');
       if (t.version !== a.p_expected_version) return this.pgError(route, 'MK409', 'task changed elsewhere');
+      const waiting = this.dependents(t.id);
+      if (waiting > 0) {
+        if (!a.p_remove_dependencies) return this.pgError(route, 'MK428', 'other tasks depend on this task', 400, String(waiting));
+        this.deps = this.deps.filter((d) => d.depends_on_id !== t.id);
+      }
       t.deleted_at = new Date().toISOString();
       t.version += 1;
       return this.json(route, 200, t);
@@ -382,6 +484,95 @@ export class MockSupabase {
       for (const t of this.tasks) if (t.owner_id === me.id && t.category_id === c.id) { t.category_id = general?.id ?? null; moved++; }
       c.archived_at = new Date().toISOString();
       return this.json(route, 200, moved);
+    }
+    if (path === '/rest/v1/rpc/recurrence_catch_up') {
+      let n = 0;
+      for (const r of this.rules.filter((x) => x.owner_id === me.id)) n += this.materialize(me, r);
+      return this.json(route, 200, n);
+    }
+    if (path === '/rest/v1/rpc/recurrence_create') {
+      const a = body as { p_rule: RecurrenceRuleInput; p_template: Record<string, unknown>; p_task_id: string | null; p_expected_version: number | null };
+      if (a.p_rule.start < this.today()) return this.pgError(route, 'MK422', 'start date in the past');
+      const rule = { ...a.p_rule, weekdays: a.p_rule.frequency === 'weekly' ? (a.p_rule.weekdays ?? []) : null };
+      const r = this.newRule(me, rule, a.p_template, null);
+      const first = this.windowDays(r)[0];
+      if (!first) return this.pgError(route, 'MK422', 'the rule has no occurrences');
+      if (a.p_task_id) {
+        const t = this.ownTask(me, a.p_task_id);
+        if (!t) return this.pgError(route, 'MK404', 'task not found');
+        if (t.version !== a.p_expected_version) return this.pgError(route, 'MK409', 'task changed elsewhere');
+        Object.assign(t, this.occurrenceFields(r, first), { recurrence_id: r.id, occurrence_key: first, version: t.version + 1 });
+      }
+      this.materialize(me, r);
+      return this.json(route, 200, this.tasks.find((t) => t.recurrence_id === r.id && t.occurrence_key === first));
+    }
+    if (path === '/rest/v1/rpc/recurrence_update_future') {
+      const a = body as { p_rule_id: string; p_from_day: string; p_rule: RecurrenceRuleInput; p_template: Record<string, unknown>; p_expected_version: number };
+      const old = this.rules.find((x) => x.id === a.p_rule_id && x.owner_id === me.id);
+      if (!old) return this.pgError(route, 'MK404', 'series not found');
+      if (old.replaced_by || old.stopped_at) return this.pgError(route, 'MK422', 'series was changed or stopped');
+      if (old.version !== a.p_expected_version) return this.pgError(route, 'MK409', 'series changed elsewhere');
+      const start = a.p_rule.start && a.p_rule.start > a.p_from_day ? a.p_rule.start : a.p_from_day;
+      const r = this.newRule(me, { ...a.p_rule, start, weekdays: a.p_rule.frequency === 'weekly' ? (a.p_rule.weekdays ?? []) : null }, a.p_template, old.id);
+      Object.assign(old, { until_date: addDay(a.p_from_day, -1), max_count: null, replaced_by: r.id, version: old.version + 1 });
+      const keep = new Set(occurrenceDays(this.ruleInput(r), addDay(this.today(), 800), 2000));
+      this.tasks = this.tasks.filter(
+        (t) => !(t.recurrence_id === old.id && (t.occurrence_key ?? '') >= a.p_from_day && !t.occurrence_detached && t.status !== 'completed' && !t.deleted_at && !keep.has(t.occurrence_key ?? '')),
+      );
+      for (const t of this.tasks) {
+        if (t.recurrence_id !== old.id || (t.occurrence_key ?? '') < a.p_from_day) continue;
+        if (!t.occurrence_detached && t.status !== 'completed' && !t.deleted_at) Object.assign(t, this.occurrenceFields(r, t.occurrence_key ?? ''), { version: t.version + 1 });
+        t.recurrence_id = r.id;
+      }
+      this.materialize(me, r);
+      return this.json(route, 200, r);
+    }
+    if (path === '/rest/v1/rpc/recurrence_stop') {
+      const a = body as { p_rule_id: string; p_from_day: string; p_expected_version: number; p_remove_dependencies: boolean };
+      const r = this.rules.find((x) => x.id === a.p_rule_id && x.owner_id === me.id);
+      if (!r) return this.pgError(route, 'MK404', 'series not found');
+      if (r.version !== a.p_expected_version) return this.pgError(route, 'MK409', 'series changed elsewhere');
+      const gone = this.tasks.filter((t) => t.recurrence_id === r.id && (t.occurrence_key ?? '') >= a.p_from_day && t.status !== 'completed' && !t.deleted_at);
+      const waiting = gone.reduce((n, t) => n + this.dependents(t.id), 0);
+      if (waiting > 0 && !a.p_remove_dependencies) return this.pgError(route, 'MK428', 'other tasks depend on this series', 400, String(waiting));
+      const ids = new Set(gone.map((t) => t.id));
+      this.deps = this.deps.filter((d) => !ids.has(d.depends_on_id));
+      for (const t of gone) t.deleted_at = new Date().toISOString();
+      Object.assign(r, { stopped_at: new Date().toISOString(), version: r.version + 1 });
+      return this.json(route, 200, gone.length);
+    }
+    if (path === '/rest/v1/rpc/dependency_set') {
+      const a = body as { p_task_id: string; p_prerequisites: string[] };
+      if (!this.ownTask(me, a.p_task_id)) return this.pgError(route, 'MK404', 'task not found');
+      if (a.p_prerequisites.includes(a.p_task_id)) return this.pgError(route, 'MK423', 'a task cannot depend on itself');
+      if (a.p_prerequisites.some((id) => !this.ownTask(me, id))) return this.pgError(route, 'MK404', 'task not found');
+      const reaches = (from: string, target: string, seen = new Set<string>()): boolean => {
+        if (from === target) return true;
+        if (seen.has(from)) return false;
+        seen.add(from);
+        return this.deps.filter((d) => d.task_id === from).some((d) => reaches(d.depends_on_id, target, seen));
+      };
+      const cycle = a.p_prerequisites.find((p) => reaches(p, a.p_task_id));
+      if (cycle) return this.pgError(route, 'MK423', 'circular dependency', 400, cycle);
+      this.deps = this.deps.filter((d) => d.task_id !== a.p_task_id);
+      for (const p of a.p_prerequisites) this.deps.push({ task_id: a.p_task_id, depends_on_id: p, owner_id: me.id });
+      return this.json(route, 200, a.p_prerequisites.length);
+    }
+    if (path === '/rest/v1/rpc/task_meta') {
+      const a = body as { p_ids: string[] };
+      const rows = a.p_ids
+        .map((id) => this.ownTask(me, id, true))
+        .filter((t): t is MockTask => Boolean(t))
+        .map((t) => {
+          const subs = this.tasks.filter((s) => s.parent_id === t.id && !s.deleted_at);
+          const prerequisites = this.deps
+            .filter((d) => d.task_id === t.id)
+            .map((d) => this.tasks.find((x) => x.id === d.depends_on_id && !x.deleted_at))
+            .filter((x): x is MockTask => Boolean(x))
+            .map((x) => ({ id: x.id, title: x.title, status: x.status }));
+          return { task_id: t.id, subtasks_total: subs.length, subtasks_done: subs.filter((s) => s.status === 'completed').length, prerequisites };
+        });
+      return this.json(route, 200, rows);
     }
     return this.json(route, 404, { message: `mock: no handler for ${method} ${path}` });
   }

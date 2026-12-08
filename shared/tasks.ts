@@ -96,7 +96,32 @@ export type TaskFields = {
   scheduled_end: string | null;
   duration_minutes: number | null;
   timezone: string;
+  /** Set on create only (subtasks). */
+  parent_id?: string | null;
 };
+
+/** The fields copied to every occurrence of a recurring task. */
+export type RecurrenceTemplate = {
+  title: string;
+  description: string | null;
+  category_id: string | null;
+  urgency: number | null;
+  importance: number | null;
+  duration_minutes: number | null;
+  due_time: string | null;
+};
+
+export function formToTemplate(form: TaskForm): RecurrenceTemplate {
+  return {
+    title: form.title.trim(),
+    description: form.description.trim() || null,
+    category_id: form.categoryId || null,
+    urgency: form.urgency,
+    importance: form.importance,
+    duration_minutes: form.durationMinutes,
+    due_time: form.dueTime || null,
+  };
+}
 
 export type TaskRow = {
   id: string;
@@ -116,6 +141,9 @@ export type TaskRow = {
   completed_at: string | null;
   created_at: string;
   version: number;
+  parent_id?: string | null;
+  recurrence_id?: string | null;
+  occurrence_key?: string | null;
 };
 
 /** Form -> fields. Due date and scheduled time are independent (FR02). */
@@ -189,12 +217,14 @@ export function isOverdue(t: TaskRow, today: string, now: Date): boolean {
 }
 
 /** Maps RPC errors to Hebrew messages. Conflicts are reported, never silently overwritten. */
-export type TaskErrorKind = 'conflict' | 'not_found' | 'invalid' | 'network' | 'unknown';
+export type TaskErrorKind = 'conflict' | 'not_found' | 'invalid' | 'cycle' | 'has_dependents' | 'network' | 'unknown';
 
 export function classifyTaskError(error: unknown): TaskErrorKind {
   const code = typeof error === 'object' && error !== null && 'code' in error ? String(error.code) : '';
   const message = typeof error === 'object' && error !== null && 'message' in error ? String(error.message) : '';
   if (code === 'MK409') return 'conflict';
+  if (code === 'MK423') return 'cycle';
+  if (code === 'MK428') return 'has_dependents';
   if (code === 'MK404') return 'not_found';
   if (code === 'MK400' || code === 'MK422' || code === '23514' || code === '22007' || code === '22008' || code === '23505')
     return 'invalid';
@@ -206,6 +236,8 @@ export const TASK_ERROR_TEXT: Record<TaskErrorKind, string> = {
   conflict: 'המשימה השתנתה בחלון או במכשיר אחר. כדי לא לדרוס את השינוי, אפשר לטעון את הגרסה העדכנית.',
   not_found: 'המשימה לא נמצאה. ייתכן שנמחקה.',
   invalid: 'חלק מהפרטים לא תקינים. כדאי לבדוק ולנסות שוב.',
+  cycle: 'אי אפשר להוסיף את התלות הזאת: היא יוצרת מעגל, כי המשימה שנבחרה כבר ממתינה (ישירות או דרך משימות אחרות) למשימה הזאת.',
+  has_dependents: 'יש משימות שממתינות למשימה הזאת. כדי למחוק אותה צריך קודם לאשר הסרה של התלות.',
   network: 'אין חיבור לשרת. השינוי לא נשמר; אפשר לנסות שוב.',
   unknown: 'לא הצלחנו לשמור. השינוי לא נשמר; אפשר לנסות שוב.',
 };

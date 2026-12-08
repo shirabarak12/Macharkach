@@ -87,5 +87,7 @@ describe('errors', () => {
     expect(classifyTaskError({ code: 'MK409', message: 'task changed elsewhere' })).toBe('conflict');
     expect(classifyTaskError({ code: 'MK404' })).toBe('not_found');
     expect(classifyTaskError({ message: 'Failed to fetch' })).toBe('network');
+    expect(classifyTaskError({ code: 'MK423' })).toBe('cycle');
+    expect(classifyTaskError({ code: 'MK428', details: '2' })).toBe('has_dependents');
   });
 });

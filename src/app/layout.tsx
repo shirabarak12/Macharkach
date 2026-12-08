@@ -3,6 +3,7 @@ import { House, ListChecks, Settings } from 'lucide-react';
 import type { ComponentType } from 'react';
 import { cn } from '@/lib/cn';
 import { OfflineBanner } from '@/pwa/offline-banner';
+import { useRecurrenceCatchUp } from '@/features/tasks/api';
 
 // Only screens that exist are in the navigation (no dead buttons, PRD 1.4).
 // Calendar and shared lists join here in later milestones.
@@ -49,6 +50,8 @@ function NavItems({ variant }: { variant: 'bottom' | 'side' }) {
 }
 
 export function AppLayout() {
+  // Occurrences of recurring tasks that came due since the last visit (no server cron needed).
+  useRecurrenceCatchUp();
   return (
     <div className="min-h-dvh md:flex">
       <a
