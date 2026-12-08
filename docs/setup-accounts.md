@@ -16,7 +16,11 @@ M1 נבנה ונבדק בלי חשבונות אמיתיים. כדי שהאפלי
 5. **Authentication → URL Configuration**:
    - Site URL: כתובת האפליקציה (בפיתוח `http://localhost:5173`).
    - Redirect URLs: להוסיף בדיוק את `<כתובת>/auth/callback` ואת `<כתובת>/auth/reset`, לכל סביבה.
-6. (מומלץ לפני בטא) **Authentication → SMTP**: לחבר שירות מייל, כי שירות המייל המובנה מוגבל במספר ההודעות.
+6. **Database → Extensions**: מפעילים את `pg_cron`, ואז ב-**SQL Editor** מריצים פעם אחת (ניקוי סל המחזור אחרי 30 יום):
+   ```sql
+   select cron.schedule('purge-deleted-tasks', '15 3 * * *', 'select private.purge_deleted_tasks()');
+   ```
+7. (מומלץ לפני בטא) **Authentication → SMTP**: לחבר שירות מייל, כי שירות המייל המובנה מוגבל במספר ההודעות.
 
 ## 2. Google (התחברות עם Google)
 
