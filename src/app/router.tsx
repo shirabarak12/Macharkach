@@ -11,6 +11,10 @@ import { ProfileSettingsPage } from '@/features/settings/profile-page';
 import { AboutPage } from '@/features/about/about-page';
 import { PrivacyPage, TermsPage } from '@/features/legal/legal-pages';
 import { NotFoundPage } from './not-found';
+import { TasksPage } from '@/features/tasks/tasks-page';
+import { TaskEditorPage } from '@/features/tasks/task-editor-page';
+import { TrashPage } from '@/features/tasks/trash-page';
+import { CategoriesPage } from '@/features/categories/categories-page';
 
 export const router = createBrowserRouter([
   {
@@ -32,7 +36,12 @@ export const router = createBrowserRouter([
             element: <AppLayout />,
             children: [
               { path: '/', element: <HomePage /> },
+              { path: '/tasks', element: <TasksPage /> },
+              { path: '/tasks/new', element: <TaskEditorPage /> },
+              { path: '/tasks/trash', element: <TrashPage /> },
+              { path: '/tasks/:id', element: <TaskEditorPage /> },
               { path: '/settings', element: <SettingsPage /> },
+              { path: '/settings/categories', element: <CategoriesPage /> },
               { path: '/settings/profile', element: <ProfileSettingsPage /> },
               { path: '/settings/about', element: <AboutPage /> },
             ],

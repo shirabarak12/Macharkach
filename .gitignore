@@ -5,6 +5,7 @@ dev-dist
 .env
 .env.*
 !.env.example
+!.env.development
 coverage
 test-results
 playwright-report

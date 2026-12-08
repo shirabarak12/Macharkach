@@ -29,8 +29,33 @@ function fakeJwt(user: MockUser) {
   return `${b64url({ alg: 'HS256', typ: 'JWT' })}.${b64url({ sub: user.id, email: user.email, role: 'authenticated', aud: 'authenticated', exp: now + 864000, iat: now - 864000 })}.sig`;
 }
 
+const DEFAULT_CATEGORIES: Array<[string, string]> = [
+  ['עבודה וקריירה', 'blue'], ['בית ומשק בית', 'butter'], ['לימודים והתפתחות מקצועית', 'lavender'], ['זוגיות', 'pink'],
+  ['משפחה וחברים', 'pink'], ['בריאות וכושר', 'pistachio'], ['כספים ותשלומים', 'butter'], ['קניות וסידורים', 'blue'],
+  ['פנאי ותחביבים', 'pistachio'], ['זמן לעצמי', 'lavender'], ['התפתחות אישית', 'pistachio'], ['כללי', 'lavender'],
+];
+
+export type MockCategory = { id: string; user_id: string; name: string; color: string; icon: null; is_default_general: boolean; sort_order: number; archived_at: string | null; created_at: string; updated_at: string; version: number };
+export type MockTask = {
+  id: string; owner_id: string; title: string; description: string | null; category_id: string | null; status: string;
+  urgency: number | null; importance: number | null; due_date: string | null; due_at: string | null;
+  scheduled_start: string | null; scheduled_end: string | null; duration_minutes: number | null; timezone: string | null;
+  completed_at: string | null; deleted_at: string | null; created_by: string; created_at: string; updated_at: string; version: number;
+};
+
+function localDayIn(iso: string, tz: string) {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(iso));
+}
+function addDay(day: string, n: number) {
+  const [y, m, d] = day.split('-').map(Number) as [number, number, number];
+  return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
+}
+
 export class MockSupabase {
   users = new Map<string, MockUser>();
+  categories: MockCategory[] = [];
+  tasks: MockTask[] = [];
+  private clock = 0;
   current: MockUser | null = null;
   calls: Array<{ method: string; path: string; body: unknown }> = [];
   timezone = 'Asia/Jerusalem';
@@ -45,7 +70,41 @@ export class MockSupabase {
       ...u,
     };
     this.users.set(user.email, user);
+    DEFAULT_CATEGORIES.forEach(([name, color], i) =>
+      this.categories.push({
+        id: crypto.randomUUID(), user_id: user.id, name, color, icon: null, is_default_general: name === 'כללי',
+        sort_order: i + 1, archived_at: null, created_at: '2026-12-01T00:00:00Z', updated_at: '2026-12-01T00:00:00Z', version: 1,
+      }),
+    );
     return user;
+  }
+
+  /** Seeds a task directly (test setup), as if created earlier. */
+  addTask(user: MockUser, fields: Partial<MockTask> & { title: string }) {
+    const t = this.newTask(user, fields);
+    this.tasks.push(t);
+    return t;
+  }
+
+  private newTask(user: MockUser, f: Partial<MockTask>): MockTask {
+    this.clock += 1;
+    const created = new Date(Date.UTC(2026, 11, 1) + this.clock * 1000).toISOString();
+    return {
+      id: crypto.randomUUID(), owner_id: user.id, title: '', description: null, category_id: null, status: 'not_started',
+      urgency: null, importance: null, due_date: null, due_at: null, scheduled_start: null, scheduled_end: null,
+      duration_minutes: null, timezone: null, completed_at: null, deleted_at: null, created_by: user.id,
+      created_at: created, updated_at: created, version: 1, ...f,
+    } as MockTask;
+  }
+
+  private pgError(route: Route, code: string, message: string, status = 400) {
+    return this.json(route, status, { code, message, details: null, hint: null });
+  }
+
+  private ownTask(me: MockUser, id: string, allowDeleted = false) {
+    const t = this.tasks.find((x) => x.id === id && x.owner_id === me.id);
+    if (!t || (t.deleted_at && !allowDeleted)) return null;
+    return t;
   }
 
   private authUser(u: MockUser) {
@@ -220,6 +279,109 @@ export class MockSupabase {
     if (path === '/rest/v1/rpc/accept_terms') {
       me.consented = true;
       return this.json(route, 200, this.profileRow(me));
+    }
+    if (path === '/rest/v1/categories') {
+      const mine = this.categories.filter((c) => c.user_id === me.id);
+      if (method === 'GET') return this.json(route, 200, mine.filter((c) => !c.archived_at));
+      if (method === 'POST') {
+        const b = body as { name: string; color: string };
+        if (mine.some((c) => !c.archived_at && c.name.trim() === b.name.trim())) return this.pgError(route, '23505', 'duplicate', 409);
+        this.categories.push({ id: crypto.randomUUID(), user_id: me.id, name: b.name, color: b.color, icon: null, is_default_general: false, sort_order: 0, archived_at: null, created_at: new Date().toISOString(), updated_at: '', version: 1 });
+        return route.fulfill({ status: 201, headers: { 'access-control-allow-origin': '*' } });
+      }
+      if (method === 'PATCH') {
+        const id = (url.searchParams.get('id') ?? '').replace(/^eq\./, '');
+        const c = mine.find((x) => x.id === id && !x.archived_at);
+        if (c) Object.assign(c, body as object);
+        return this.json(route, 200, c ? [{ id: c.id }] : []);
+      }
+    }
+    if (path === '/rest/v1/tasks' && method === 'GET') {
+      const id = (url.searchParams.get('id') ?? '').replace(/^eq\./, '');
+      const t = this.tasks.find((x) => x.id === id && x.owner_id === me.id && !x.deleted_at);
+      if (single) return t ? this.json(route, 200, t) : this.json(route, 406, { code: 'PGRST116', message: 'no rows' });
+      return this.json(route, 200, t ? [t] : []);
+    }
+    if (path === '/rest/v1/rpc/search_tasks') {
+      const a = body as Record<string, string | boolean | number | null>;
+      const today = String(a.p_today);
+      const q = typeof a.p_query === 'string' ? a.p_query.toLowerCase() : '';
+      const dayOf = (t: MockTask) => [t.due_date, t.due_at && localDayIn(t.due_at, this.timezone), t.scheduled_start && localDayIn(t.scheduled_start, this.timezone)].filter(Boolean) as string[];
+      let rows = this.tasks.filter((t) => t.owner_id === me.id && (a.p_deleted ? Boolean(t.deleted_at) : !t.deleted_at));
+      if (q) rows = rows.filter((t) => t.title.toLowerCase().includes(q) || (t.description ?? '').toLowerCase().includes(q));
+      if (a.p_category) rows = rows.filter((t) => t.category_id === a.p_category);
+      if (a.p_status === 'open') rows = rows.filter((t) => t.status !== 'completed');
+      else if (a.p_status) rows = rows.filter((t) => t.status === a.p_status);
+      if (a.p_date === 'today') rows = rows.filter((t) => dayOf(t).includes(today));
+      if (a.p_date === 'week') rows = rows.filter((t) => dayOf(t).some((d) => d >= today && d <= addDay(today, 6)));
+      if (a.p_date === 'overdue') rows = rows.filter((t) => t.status !== 'completed' && ((t.due_date && t.due_date < today) || (t.due_at && Date.parse(t.due_at) < Date.now())));
+      if (a.p_date === 'none') rows = rows.filter((t) => !t.due_date && !t.due_at && !t.scheduled_start);
+      rows.sort((x, y) => (x.created_at < y.created_at ? 1 : x.created_at > y.created_at ? -1 : x.id < y.id ? 1 : -1));
+      if (a.p_cursor_created) {
+        const cc = String(a.p_cursor_created);
+        const ci = String(a.p_cursor_id);
+        rows = rows.filter((t) => t.created_at < cc || (t.created_at === cc && t.id < ci));
+      }
+      return this.json(route, 200, rows.slice(0, Number(a.p_limit ?? 20)));
+    }
+    if (path === '/rest/v1/rpc/task_save') {
+      const a = body as { p_id: string | null; p_fields: Partial<MockTask>; p_expected_version: number | null };
+      const f = a.p_fields;
+      if (!f.title || !String(f.title).trim()) return this.pgError(route, '23514', 'tasks_title_check');
+      if (f.category_id && !this.categories.some((c) => c.id === f.category_id && c.user_id === me.id && !c.archived_at)) {
+        return this.pgError(route, 'MK404', 'category not found');
+      }
+      const status = f.status ?? 'not_started';
+      if (!a.p_id) {
+        const t = this.newTask(me, { ...f, status, completed_at: status === 'completed' ? new Date().toISOString() : null });
+        this.tasks.push(t);
+        return this.json(route, 200, t);
+      }
+      const t = this.ownTask(me, a.p_id);
+      if (!t) return this.pgError(route, 'MK404', 'task not found');
+      if (t.version !== a.p_expected_version) return this.pgError(route, 'MK409', 'task changed elsewhere');
+      Object.assign(t, f, { status, version: t.version + 1, completed_at: status === 'completed' ? (t.completed_at ?? new Date().toISOString()) : null });
+      return this.json(route, 200, t);
+    }
+    if (path === '/rest/v1/rpc/task_complete') {
+      const a = body as { p_id: string; p_completed: boolean; p_expected_version: number };
+      const t = this.ownTask(me, a.p_id);
+      if (!t) return this.pgError(route, 'MK404', 'task not found');
+      if (t.version !== a.p_expected_version) return this.pgError(route, 'MK409', 'task changed elsewhere');
+      t.status = a.p_completed ? 'completed' : t.status === 'completed' ? 'not_started' : t.status;
+      t.completed_at = a.p_completed ? new Date().toISOString() : null;
+      t.version += 1;
+      return this.json(route, 200, t);
+    }
+    if (path === '/rest/v1/rpc/task_delete') {
+      const a = body as { p_id: string; p_expected_version: number };
+      const t = this.ownTask(me, a.p_id);
+      if (!t) return this.pgError(route, 'MK404', 'task not found');
+      if (t.version !== a.p_expected_version) return this.pgError(route, 'MK409', 'task changed elsewhere');
+      t.deleted_at = new Date().toISOString();
+      t.version += 1;
+      return this.json(route, 200, t);
+    }
+    if (path === '/rest/v1/rpc/task_restore') {
+      const a = body as { p_id: string };
+      const t = this.ownTask(me, a.p_id, true);
+      if (!t) return this.pgError(route, 'MK404', 'task not found');
+      if (t.deleted_at) {
+        t.deleted_at = null;
+        t.version += 1;
+      }
+      return this.json(route, 200, t);
+    }
+    if (path === '/rest/v1/rpc/category_delete') {
+      const a = body as { p_id: string };
+      const c = this.categories.find((x) => x.id === a.p_id && x.user_id === me.id && !x.archived_at);
+      if (!c) return this.pgError(route, 'MK404', 'category not found');
+      if (c.is_default_general) return this.pgError(route, 'MK422', 'cannot delete general');
+      const general = this.categories.find((x) => x.user_id === me.id && x.is_default_general);
+      let moved = 0;
+      for (const t of this.tasks) if (t.owner_id === me.id && t.category_id === c.id) { t.category_id = general?.id ?? null; moved++; }
+      c.archived_at = new Date().toISOString();
+      return this.json(route, 200, moved);
     }
     return this.json(route, 404, { message: `mock: no handler for ${method} ${path}` });
   }

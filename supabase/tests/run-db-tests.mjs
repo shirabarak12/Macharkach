@@ -224,6 +224,231 @@ try {
     const r = await db.query('select 1 from public.preferences where user_id = $1', [userA]);
     assert.equal(r.rowCount, 0);
   });
+
+  // ------------------------------------------------------------------ M2
+  const op = () => randomUUID();
+  const save = async (fields, id = null, version = null, opId = op()) =>
+    (await db.query('select * from public.task_save($1, $2, $3, $4)', [id, JSON.stringify(fields), version, opId])).rows[0];
+  const search = async (args = {}) => {
+    const r = await db.query(
+      `select * from public.search_tasks(p_query => $1, p_category => $2, p_status => $3, p_date => $4,
+        p_today => $5, p_deleted => $6)`,
+      [args.query ?? null, args.category ?? null, args.status ?? null, args.date ?? null, args.today ?? null, args.deleted ?? false],
+    );
+    return r.rows;
+  };
+
+  await test('new users get the 12 default categories with one "כללי"', async () => {
+    await setupUsers();
+    await as(userA);
+    const r = await db.query('select name, is_default_general from public.categories');
+    assert.equal(r.rowCount, 12);
+    assert.deepEqual(r.rows.filter((c) => c.is_default_general).map((c) => c.name), ['כללי']);
+  });
+
+  await test('a task is saved with a title only', async () => {
+    await setupUsers();
+    await as(userA);
+    const t = await save({ title: 'לקנות חלב' });
+    assert.equal(t.title, 'לקנות חלב');
+    assert.equal(t.status, 'not_started');
+    assert.equal(t.owner_id, userA);
+    assert.equal(t.version, '1');
+  });
+
+  await test('empty title and invalid dates are rejected', async () => {
+    await setupUsers();
+    await as(userA);
+    await expectError('select public.task_save(null, $1, null, $2)', [JSON.stringify({ title: '   ' }), op()], /tasks_title_check/);
+    await expectError('select public.task_save(null, $1, null, $2)', [JSON.stringify({ title: 'x', due_date: '2026-02-30' }), op()], /date|range/i);
+    await expectError(
+      'select public.task_save(null, $1, null, $2)',
+      [JSON.stringify({ title: 'x', due_date: '2026-12-10', due_at: '2026-12-10T10:00:00Z' }), op()],
+      /tasks_one_due/,
+    );
+    await expectError(
+      'select public.task_save(null, $1, null, $2)',
+      [JSON.stringify({ title: 'x', scheduled_start: '2026-12-10T10:00:00Z', scheduled_end: '2026-12-10T09:00:00Z' }), op()],
+      /tasks_schedule_order/,
+    );
+  });
+
+  await test('changing the scheduled time does not change the due date', async () => {
+    await setupUsers();
+    await as(userA);
+    const t = await save({ title: 'מצגת', due_date: '2026-12-20', scheduled_start: '2026-12-10T08:00:00Z' });
+    const u = await save({ title: 'מצגת', due_date: '2026-12-20', scheduled_start: '2026-12-12T08:00:00Z' }, t.id, t.version);
+    assert.equal(u.due_date.toISOString().slice(0, 10) <= '2026-12-20', true);
+    const d = await db.query(`select to_char(due_date, 'YYYY-MM-DD') as d from public.tasks where id = $1`, [t.id]);
+    assert.equal(d.rows[0].d, '2026-12-20');
+    const h = await db.query(`select event_type from public.task_history where task_id = $1 order by created_at`, [t.id]);
+    assert.deepEqual(h.rows.map((x) => x.event_type), ['created', 'rescheduled']);
+  });
+
+  await test('a stale version is a conflict and nothing is overwritten', async () => {
+    await setupUsers();
+    await as(userA);
+    const t = await save({ title: 'גרסה 1' });
+    await save({ title: 'חלון א' }, t.id, t.version);
+    await expectError('select public.task_save($1, $2, $3, $4)', [t.id, JSON.stringify({ title: 'חלון ב' }), t.version, op()], /task changed elsewhere/);
+    const r = await db.query('select title, version from public.tasks where id = $1', [t.id]);
+    assert.equal(r.rows[0].title, 'חלון א');
+    assert.equal(r.rows[0].version, '2');
+  });
+
+  await test('the same operation id runs once; reuse with another payload is refused', async () => {
+    await setupUsers();
+    await as(userA);
+    const id = op();
+    const a = await save({ title: 'פעם אחת' }, null, null, id);
+    const b = await save({ title: 'פעם אחת' }, null, null, id);
+    assert.equal(a.id, b.id);
+    const n = await db.query('select count(*)::int as n from public.tasks');
+    assert.equal(n.rows[0].n, 1);
+    await expectError('select public.task_save(null, $1, null, $2)', [JSON.stringify({ title: 'אחר' }), id], /operation id reused/);
+  });
+
+  await test("user A cannot read, change, complete or delete user B's tasks", async () => {
+    await setupUsers();
+    await as(userB);
+    const tb = await save({ title: 'סוד של ב', description: 'פרטי' });
+    await as(userA);
+    const visible = await db.query('select * from public.tasks');
+    assert.equal(visible.rowCount, 0);
+    await expectError('select public.task_save($1, $2, $3, $4)', [tb.id, JSON.stringify({ title: 'x' }), tb.version, op()], /task not found/);
+    await expectError('select public.task_complete($1, true, $2, $3)', [tb.id, tb.version, op()], /task not found/);
+    await expectError('select public.task_delete($1, $2, $3)', [tb.id, tb.version, op()], /task not found/);
+    await expectError('select public.task_restore($1, $2)', [tb.id, op()], /task not found/);
+    await expectError(`update public.tasks set title = 'x'`, [], /permission denied/);
+    await expectError(`insert into public.tasks (owner_id, title) values ($1, 'x')`, [userA], /permission denied/);
+    await expectError(`delete from public.tasks`, [], /permission denied/);
+  });
+
+  await test("search and filters never return another user's tasks", async () => {
+    await setupUsers();
+    await as(userB);
+    await save({ title: 'חלב של ב', due_date: '2026-12-08' });
+    const catB = (await db.query(`select id from public.categories where name = 'כללי'`)).rows[0].id;
+    await as(userA);
+    await save({ title: 'חלב של א', due_date: '2026-12-08' });
+    const all = await search({ query: 'חלב' });
+    assert.deepEqual(all.map((t) => t.title), ['חלב של א']);
+    assert.equal((await search({ date: 'today', today: '2026-12-08' })).length, 1);
+    assert.equal((await search({ category: catB })).length, 0);
+  });
+
+  await test("a task cannot use another user's category", async () => {
+    await setupUsers();
+    await as(userB);
+    const catB = (await db.query(`select id from public.categories limit 1`)).rows[0].id;
+    await as(userA);
+    await expectError('select public.task_save(null, $1, null, $2)', [JSON.stringify({ title: 'x', category_id: catB }), op()], /category not found/);
+  });
+
+  await test('search matches title and description, and treats % and _ literally', async () => {
+    await setupUsers();
+    await as(userA);
+    await save({ title: 'דוח רבעוני', description: 'לשלוח לרואה החשבון' });
+    await save({ title: 'הנחה 50%' });
+    await save({ title: 'אחר' });
+    assert.deepEqual((await search({ query: 'רואה' })).map((t) => t.title), ['דוח רבעוני']);
+    assert.deepEqual((await search({ query: '%' })).map((t) => t.title), ['הנחה 50%']);
+    assert.equal((await search({ query: '_' })).length, 0);
+  });
+
+  await test('filters combine: status, date and category', async () => {
+    await setupUsers();
+    await as(userA);
+    const cat = (await db.query(`select id from public.categories where name = 'בריאות וכושר'`)).rows[0].id;
+    await save({ title: 'ריצה', category_id: cat, due_date: '2026-12-08' });
+    await save({ title: 'רופא', category_id: cat, due_date: '2026-12-01' });
+    await save({ title: 'בלי תאריך' });
+    await save({ title: 'הושלמה', status: 'completed', due_date: '2026-12-08' });
+    const today = '2026-12-08';
+    assert.deepEqual((await search({ date: 'today', today, status: 'open' })).map((t) => t.title), ['ריצה']);
+    assert.deepEqual((await search({ date: 'overdue', today })).map((t) => t.title), ['רופא']);
+    assert.deepEqual((await search({ date: 'none', today })).map((t) => t.title), ['בלי תאריך']);
+    assert.equal((await search({ category: cat })).length, 2);
+    assert.deepEqual((await search({ status: 'completed' })).map((t) => t.title), ['הושלמה']);
+  });
+
+  await test('complete sets completed_at; reopening clears it', async () => {
+    await setupUsers();
+    await as(userA);
+    const t = await save({ title: 'להשלים' });
+    const c = (await db.query('select * from public.task_complete($1, true, $2, $3)', [t.id, t.version, op()])).rows[0];
+    assert.equal(c.status, 'completed');
+    assert.ok(c.completed_at);
+    const o = (await db.query('select * from public.task_complete($1, false, $2, $3)', [t.id, c.version, op()])).rows[0];
+    assert.equal(o.status, 'not_started');
+    assert.equal(o.completed_at, null);
+  });
+
+  await test('delete goes to the recycle bin; restore brings back the same task without duplicates', async () => {
+    await setupUsers();
+    await as(userA);
+    const t = await save({ title: 'למחוק' });
+    await db.query('select public.task_delete($1, $2, $3)', [t.id, t.version, op()]);
+    assert.equal((await search()).length, 0);
+    assert.deepEqual((await search({ deleted: true })).map((x) => x.id), [t.id]);
+    await db.query('select public.task_restore($1, $2)', [t.id, op()]);
+    await db.query('select public.task_restore($1, $2)', [t.id, op()]);
+    const all = await db.query('select id from public.tasks');
+    assert.deepEqual(all.rows.map((x) => x.id), [t.id]);
+    assert.equal((await search()).length, 1);
+  });
+
+  await test('restore is refused after 30 days in the recycle bin', async () => {
+    await setupUsers();
+    await as(userA);
+    const t = await save({ title: 'ישן' });
+    await asAdmin();
+    await db.query(`update public.tasks set deleted_at = now() - interval '31 days' where id = $1`, [t.id]);
+    await as(userA);
+    assert.equal((await search({ deleted: true })).length, 0);
+    await expectError('select public.task_restore($1, $2)', [t.id, op()], /task not found/);
+  });
+
+  await test('deleting a category moves its tasks to "כללי" and deletes no task', async () => {
+    await setupUsers();
+    await as(userA);
+    const work = (await db.query(`select id from public.categories where name = 'עבודה וקריירה'`)).rows[0].id;
+    const general = (await db.query(`select id from public.categories where is_default_general`)).rows[0].id;
+    const t = await save({ title: 'מייל ללקוח', category_id: work });
+    const moved = (await db.query('select public.category_delete($1) as n', [work])).rows[0].n;
+    assert.equal(moved, 1);
+    const r = await db.query('select category_id from public.tasks where id = $1', [t.id]);
+    assert.equal(r.rows[0].category_id, general);
+    await expectError('select public.category_delete($1)', [general], /cannot be deleted/);
+  });
+
+  await test("categories: unique names per user; cannot touch another user's", async () => {
+    await setupUsers();
+    await as(userA);
+    await db.query(`insert into public.categories (name, color) values ('תחביב חדש', 'pink')`);
+    await expectError(`insert into public.categories (name, color) values (' תחביב חדש ', 'blue')`, [], /categories_name_per_user/);
+    await expectError(`insert into public.categories (user_id, name) values ($1, 'פריצה')`, [userB], /row-level security|permission denied/);
+    await as(userB);
+    const own = await db.query(`select count(*)::int as n from public.categories where name = 'תחביב חדש'`);
+    assert.equal(own.rows[0].n, 0);
+    const catA = await db.query(`select id from public.categories where user_id = $1`, [userA]);
+    assert.equal(catA.rowCount, 0);
+    await asAdmin();
+    const a1 = (await db.query(`select id from public.categories where user_id = $1 and name = 'תחביב חדש'`, [userA])).rows[0].id;
+    await as(userB);
+    const upd = await db.query(`update public.categories set name = 'x' where id = $1`, [a1]);
+    assert.equal(upd.rowCount, 0);
+    await expectError('select public.category_delete($1)', [a1], /category not found/);
+  });
+
+  await test('task history and idempotency records are private', async () => {
+    await setupUsers();
+    await as(userA);
+    await save({ title: 'א' });
+    await as(userB);
+    assert.equal((await db.query('select * from public.task_history')).rowCount, 0);
+    await expectError('select * from private.idempotency', [], /permission denied/);
+  });
 } catch (err) {
   failures++;
   results.push(`  ✗ setup failed: ${err.message}`);

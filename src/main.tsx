@@ -6,6 +6,7 @@ import { AuthProvider } from '@/app/auth-context';
 import { ErrorBoundary } from '@/app/error-boundary';
 import { router } from '@/app/router';
 import { UpdatePrompt } from '@/pwa/update-prompt';
+import { ToastProvider } from '@/components/ui/toast';
 import '@/styles/global.css';
 
 const queryClient = new QueryClient({
@@ -23,8 +24,10 @@ createRoot(root).render(
     <ErrorBoundary>
       <QueryClientProvider client={queryClient}>
         <AuthProvider>
-          <RouterProvider router={router} />
-          <UpdatePrompt />
+          <ToastProvider>
+            <RouterProvider router={router} />
+            <UpdatePrompt />
+          </ToastProvider>
         </AuthProvider>
       </QueryClientProvider>
     </ErrorBoundary>

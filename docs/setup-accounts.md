@@ -9,18 +9,18 @@ M1 נבנה ונבדק בלי חשבונות אמיתיים. כדי שהאפלי
 צריך שני פרויקטים נפרדים: `macharkach-dev` לפיתוח ו-`macharkach-prod` ל-production (architecture.md סעיף 17).
 
 1. נרשמים ב-https://supabase.com ויוצרים פרויקט. אזור מומלץ: הקרוב לישראל (למשל Frankfurt).
-2. **Project Settings → API**: מעתיקים את `Project URL` ואת ה-`publishable` key אל `.env.local`.
-3. מריצים את ה-migrations (מתוך תיקיית הפרויקט):
-   ```bash
-   npx supabase login
-   npx supabase link --project-ref <project-ref>
-   npx supabase db push
-   ```
+2. **Project Settings → API**: את `Project URL` ואת ה-`publishable` key של פרויקט הפיתוח שמים ב-`.env.development` (ערכים ציבוריים בלבד). לעולם לא מעתיקים לשם את ה-`secret` key או את סיסמת מסד הנתונים.
+3. יוצרים את הטבלאות. הדרך הפשוטה: **SQL Editor → New query**, מדביקים את כל התוכן של `supabase/setup/all-migrations-m1-m2.sql`, ולוחצים **Run**. מריצים את זה פעם אחת בלבד, על פרויקט ריק.
+   (למתקדמים: `npx supabase link --project-ref <project-ref>` ואז `npx supabase db push`. לא לערבב בין שתי הדרכים באותו פרויקט.)
 4. **Authentication → Sign In / Providers → Email**: להשאיר את "Confirm email" פעיל.
 5. **Authentication → URL Configuration**:
    - Site URL: כתובת האפליקציה (בפיתוח `http://localhost:5173`).
    - Redirect URLs: להוסיף בדיוק את `<כתובת>/auth/callback` ואת `<כתובת>/auth/reset`, לכל סביבה.
-6. (מומלץ לפני בטא) **Authentication → SMTP**: לחבר שירות מייל, כי שירות המייל המובנה מוגבל במספר ההודעות.
+6. **Database → Extensions**: מפעילים את `pg_cron`, ואז ב-**SQL Editor** מריצים פעם אחת (ניקוי סל המחזור אחרי 30 יום):
+   ```sql
+   select cron.schedule('purge-deleted-tasks', '15 3 * * *', 'select private.purge_deleted_tasks()');
+   ```
+7. (מומלץ לפני בטא) **Authentication → SMTP**: לחבר שירות מייל, כי שירות המייל המובנה מוגבל במספר ההודעות.
 
 ## 2. Google (התחברות עם Google)
 
@@ -32,16 +32,16 @@ M1 נבנה ונבדק בלי חשבונות אמיתיים. כדי שהאפלי
 
 חיבור Google Calendar הוא הרשאה נפרדת ויגיע ב-M11.
 
-## 3. Cloudflare Pages (אירוח)
+## 3. Cloudflare (אירוח)
 
-1. נרשמים ב-https://dash.cloudflare.com → **Workers & Pages → Create → Pages → Connect to Git** ובוחרים את ה-repo.
-2. Build command: `npm run build` · Output directory: `dist`.
-3. **Settings → Environment variables**: מוסיפים `VITE_SUPABASE_URL` ו-`VITE_SUPABASE_PUBLISHABLE_KEY`.
-   - Production: ערכי `macharkach-prod`.
-   - Preview: ערכי `macharkach-dev` בלבד (לעולם לא production).
+הפרויקט מוגדר כ-**Worker עם קבצים סטטיים** (הקובץ `wrangler.jsonc`).
+
+1. ב-https://dash.cloudflare.com → **Workers & Pages → Create → Import a repository** ובוחרים את ה-repo.
+2. Build command: `npm run build` · Deploy command: `npx wrangler deploy`.
+3. **Settings → Build → Variables and secrets**: מוסיפים `VITE_SUPABASE_URL` ו-`VITE_SUPABASE_PUBLISHABLE_KEY` (ערכים ציבוריים בלבד).
    - אופציונלי: `VITE_SUPPORT_EMAIL` לקישור "יצירת קשר" במסך אודות.
-4. אחרי הפריסה מוסיפים את הכתובת שקיבלתם (`https://<name>.pages.dev`) ל-Site URL ול-Redirect URLs ב-Supabase.
-5. הקבצים `public/_redirects` ו-`public/_headers` כבר מגדירים ניתוב SPA וכותרות אבטחה.
+4. אחרי הפריסה מוסיפים את הכתובת (`https://macharkach.<חשבון>.workers.dev`) ל-Site URL ול-Redirect URLs ב-Supabase.
+5. ניתוב SPA מוגדר ב-`wrangler.jsonc` (`not_found_handling`), וכותרות האבטחה ב-`public/_headers`.
 
 ## בדיקת smoke אחרי פריסה
 
