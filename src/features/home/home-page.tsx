@@ -1,0 +1,61 @@
+import { useEffect, useState } from 'react';
+import { useProfile } from '@/features/profile/api';
+import { Card } from '@/components/ui/card';
+import { ErrorNotice } from '@/components/ui/status';
+import { localDay } from '@shared/dates';
+import { pickDailyMessage } from '@shared/inspiration';
+import { useInspirationPool } from './api';
+import { greetingText, hebrewDate } from './greeting';
+
+/** Re-renders when the local day might have changed (app left open overnight). */
+function useNow(intervalMs = 60_000) {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(new Date()), intervalMs);
+    return () => window.clearInterval(id);
+  }, [intervalMs]);
+  return now;
+}
+
+/** S03 (basic): personal greeting and daily inspiration. More sections arrive with later milestones. */
+export function HomePage() {
+  const profile = useProfile();
+  const pool = useInspirationPool();
+  const now = useNow();
+  if (!profile.data) return null; // RequireReady already loaded it.
+  const { profile: p, preferences } = profile.data;
+  const tz = preferences.timezone;
+  const today = localDay(now, tz);
+  const message = pool.data ? pickDailyMessage(today, pool.data) : null;
+
+  return (
+    <div className="grid gap-s5 max-w-[640px]">
+      <header className="grid gap-s1">
+        <p className="m-0 text-secondary text-sm">{hebrewDate(now, tz)}</p>
+        <h1 className="text-title">{greetingText(now, tz, p.display_name)}</h1>
+        <p className="m-0">בואו נעשה קצת סדר בחיים.</p>
+      </header>
+
+      <section aria-labelledby="inspiration-title">
+        <Card tone="pistachio" className="grid gap-s1">
+          <h2 id="inspiration-title" className="text-sm font-bold">
+            תזכורת קטנה לעצמך
+          </h2>
+          {pool.isPending ? (
+            <p className="m-0 text-card" role="status">
+              טוען את המשפט של היום…
+            </p>
+          ) : pool.isError ? (
+            <ErrorNotice onRetry={() => void pool.refetch()}>לא הצלחנו לטעון את המשפט של היום.</ErrorNotice>
+          ) : message ? (
+            <p className="m-0 text-card" data-testid="inspiration" data-day={today}>
+              {message.text}
+            </p>
+          ) : (
+            <p className="m-0 text-card">היום בלי משפט, אבל עדיין יום טוב להתחיל בו.</p>
+          )}
+        </Card>
+      </section>
+    </div>
+  );
+}

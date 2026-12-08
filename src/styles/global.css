@@ -1,0 +1,126 @@
+@import 'tailwindcss';
+@import '@fontsource/varela-round/hebrew-400.css';
+@import '@fontsource/varela-round/latin-400.css';
+@import './tokens.css';
+
+/* Map style-guide tokens into Tailwind utilities (bg-cream, text-ink, rounded-lg, p-s4 ...). */
+@theme inline {
+  --color-cream: var(--cream);
+  --color-surface: var(--surface);
+  --color-pistachio: var(--pistachio);
+  --color-lavender: var(--lavender);
+  --color-butter: var(--butter);
+  --color-pink: var(--pink);
+  --color-blue: var(--blue);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-border: var(--border);
+  --color-control-border: var(--control-border);
+  --color-success: var(--success);
+  --color-danger: var(--danger);
+  --color-focus: var(--focus);
+  --color-bg: var(--bg);
+  --color-panel: var(--panel);
+  --color-text: var(--text);
+  --color-secondary: var(--secondary);
+  --color-divider: var(--divider);
+  --font-sans: var(--font);
+  --text-xs: var(--fs-xs);
+  --text-sm: var(--fs-sm);
+  --text-base: var(--fs-base);
+  --text-card: var(--fs-card);
+  --text-sub: var(--fs-sub);
+  --text-title: var(--fs-title);
+  --text-brand: var(--fs-brand);
+  --spacing-s1: var(--s1);
+  --spacing-s2: var(--s2);
+  --spacing-s3: var(--s3);
+  --spacing-s4: var(--s4);
+  --spacing-s5: var(--s5);
+  --spacing-s6: var(--s6);
+  --spacing-s8: var(--s8);
+  --spacing-s12: var(--s12);
+  --spacing-touch: var(--touch);
+  --radius-sm: var(--r-sm);
+  --radius-md: var(--r-md);
+  --radius-lg: var(--r-lg);
+  --radius-xl: var(--r-xl);
+  --radius-full: var(--r-full);
+}
+
+@layer base {
+  html {
+    background: var(--bg);
+  }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: var(--regular) var(--fs-base) / var(--leading) var(--font);
+    -webkit-text-size-adjust: 100%;
+  }
+  button,
+  input,
+  textarea,
+  select {
+    font: inherit;
+  }
+  h1,
+  h2,
+  h3 {
+    font-weight: var(--bold);
+    margin: 0;
+  }
+  :focus-visible {
+    outline: var(--focus-width) solid var(--focus);
+    outline-offset: var(--s1);
+  }
+  a {
+    color: inherit;
+  }
+  /* Numbers, emails and code keep LTR inside RTL text. */
+  bdi,
+  .ltr {
+    direction: ltr;
+    unicode-bidi: isolate;
+  }
+  input[type='checkbox'],
+  input[type='radio'] {
+    accent-color: var(--focus);
+    width: var(--s5);
+    height: var(--s5);
+    flex: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+.spinner {
+  width: 1em;
+  height: 1em;
+  border: 2px solid currentColor;
+  border-inline-end-color: transparent;
+  border-radius: 999px;
+  display: inline-block;
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.brand-logo {
+  display: block;
+  width: 100%;
+  max-width: var(--logo-width);
+  height: auto;
+  margin-inline: auto;
+  border-radius: var(--r-md);
+}
