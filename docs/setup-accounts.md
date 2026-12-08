@@ -32,16 +32,16 @@ M1 נבנה ונבדק בלי חשבונות אמיתיים. כדי שהאפלי
 
 חיבור Google Calendar הוא הרשאה נפרדת ויגיע ב-M11.
 
-## 3. Cloudflare Pages (אירוח)
+## 3. Cloudflare (אירוח)
 
-1. נרשמים ב-https://dash.cloudflare.com → **Workers & Pages → Create → Pages → Connect to Git** ובוחרים את ה-repo.
-2. Build command: `npm run build` · Output directory: `dist`.
-3. **Settings → Environment variables**: מוסיפים `VITE_SUPABASE_URL` ו-`VITE_SUPABASE_PUBLISHABLE_KEY`.
-   - Production: ערכי `macharkach-prod`.
-   - Preview: ערכי `macharkach-dev` בלבד (לעולם לא production).
+הפרויקט מוגדר כ-**Worker עם קבצים סטטיים** (הקובץ `wrangler.jsonc`).
+
+1. ב-https://dash.cloudflare.com → **Workers & Pages → Create → Import a repository** ובוחרים את ה-repo.
+2. Build command: `npm run build` · Deploy command: `npx wrangler deploy`.
+3. **Settings → Build → Variables and secrets**: מוסיפים `VITE_SUPABASE_URL` ו-`VITE_SUPABASE_PUBLISHABLE_KEY` (ערכים ציבוריים בלבד).
    - אופציונלי: `VITE_SUPPORT_EMAIL` לקישור "יצירת קשר" במסך אודות.
-4. אחרי הפריסה מוסיפים את הכתובת שקיבלתם (`https://<name>.pages.dev`) ל-Site URL ול-Redirect URLs ב-Supabase.
-5. הקבצים `public/_redirects` ו-`public/_headers` כבר מגדירים ניתוב SPA וכותרות אבטחה.
+4. אחרי הפריסה מוסיפים את הכתובת (`https://macharkach.<חשבון>.workers.dev`) ל-Site URL ול-Redirect URLs ב-Supabase.
+5. ניתוב SPA מוגדר ב-`wrangler.jsonc` (`not_found_handling`), וכותרות האבטחה ב-`public/_headers`.
 
 ## בדיקת smoke אחרי פריסה
 
