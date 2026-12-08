@@ -98,8 +98,9 @@ test.describe('M1 – sign in, onboarding, home, about, sign out', () => {
     await signIn(page, 'a@example.com', 'pass-1234');
     await expect(page.getByRole('heading', { level: 1 })).toContainText('דנה');
     const navLinks = nav(page).getByRole('link');
-    await expect(navLinks).toHaveText([/בית/, /הגדרות/]);
-    await expect(page.getByRole('main').getByRole('button')).toHaveCount(0);
+    await expect(navLinks).toHaveText([/בית/, /משימות/, /הגדרות/]);
+    // Only working actions: quick add (M2). Nothing for later milestones.
+    await expect(page.getByRole('main').getByRole('button')).toHaveText(['הוספה']);
   });
 
   test('about opens from settings, shows logo with alt text and version, and returns', async ({ page }) => {
