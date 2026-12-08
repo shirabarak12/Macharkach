@@ -9,13 +9,9 @@ M1 נבנה ונבדק בלי חשבונות אמיתיים. כדי שהאפלי
 צריך שני פרויקטים נפרדים: `macharkach-dev` לפיתוח ו-`macharkach-prod` ל-production (architecture.md סעיף 17).
 
 1. נרשמים ב-https://supabase.com ויוצרים פרויקט. אזור מומלץ: הקרוב לישראל (למשל Frankfurt).
-2. **Project Settings → API**: מעתיקים את `Project URL` ואת ה-`publishable` key אל `.env.local`.
-3. מריצים את ה-migrations (מתוך תיקיית הפרויקט):
-   ```bash
-   npx supabase login
-   npx supabase link --project-ref <project-ref>
-   npx supabase db push
-   ```
+2. **Project Settings → API**: את `Project URL` ואת ה-`publishable` key של פרויקט הפיתוח שמים ב-`.env.development` (ערכים ציבוריים בלבד). לעולם לא מעתיקים לשם את ה-`secret` key או את סיסמת מסד הנתונים.
+3. יוצרים את הטבלאות. הדרך הפשוטה: **SQL Editor → New query**, מדביקים את כל התוכן של `supabase/setup/all-migrations-m1-m2.sql`, ולוחצים **Run**. מריצים את זה פעם אחת בלבד, על פרויקט ריק.
+   (למתקדמים: `npx supabase link --project-ref <project-ref>` ואז `npx supabase db push`. לא לערבב בין שתי הדרכים באותו פרויקט.)
 4. **Authentication → Sign In / Providers → Email**: להשאיר את "Confirm email" פעיל.
 5. **Authentication → URL Configuration**:
    - Site URL: כתובת האפליקציה (בפיתוח `http://localhost:5173`).
