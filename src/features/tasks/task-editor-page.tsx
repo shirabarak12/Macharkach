@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Controller, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { ChevronRight } from 'lucide-react';
+import { ChevronDown, ChevronRight } from 'lucide-react';
 import { Button, buttonClasses } from '@/components/ui/button';
 import { TextField } from '@/components/ui/field';
 import { SelectField } from '@/components/ui/select';
@@ -10,6 +10,7 @@ import { ErrorNotice, Loading } from '@/components/ui/status';
 import { useToast } from '@/components/ui/toast';
 import { useCategories } from '@/features/categories/api';
 import type { Task } from '@/lib/types';
+import { cn } from '@/lib/cn';
 import {
   LEVELS,
   TASK_ERROR_TEXT,
@@ -17,6 +18,7 @@ import {
   classifyTaskError,
   emptyTaskForm,
   formToFields,
+  hasDetails,
   taskFormSchema,
   taskToForm,
   type TaskErrorKind,
@@ -24,6 +26,8 @@ import {
 } from '@shared/tasks';
 import { useTask, useTaskMutations } from './api';
 import { useToday } from './use-today';
+
+const DETAIL_FIELDS = ['description', 'dueDate', 'dueTime', 'durationMinutes', 'urgency', 'status'] as const;
 
 function BackToTasks() {
   return (
@@ -67,10 +71,9 @@ function TaskEditor({ task }: { task: Task | null }) {
   const latest = useTask(task?.id);
   const [baseVersion, setBaseVersion] = useState<number | null>(task?.version ?? null);
 
-  const form = useForm<TaskForm>({
-    resolver: zodResolver(taskFormSchema),
-    defaultValues: task ? taskToForm(task, tz) : emptyTaskForm,
-  });
+  const initial = task ? taskToForm(task, tz) : emptyTaskForm;
+  const form = useForm<TaskForm>({ resolver: zodResolver(taskFormSchema), defaultValues: initial });
+  const [details, setDetails] = useState(() => hasDetails(initial));
   const { errors, isSubmitting } = form.formState;
 
   useEffect(() => {
@@ -91,6 +94,9 @@ function TaskEditor({ task }: { task: Task | null }) {
     } catch (e) {
       setErrorKind(classifyTaskError(e));
     }
+  }, (invalid) => {
+    // A mistake inside the closed section must be seen.
+    if (DETAIL_FIELDS.some((name) => invalid[name])) setDetails(true);
   });
   const onSubmit = submitWith(baseVersion);
 
@@ -99,7 +105,9 @@ function TaskEditor({ task }: { task: Task | null }) {
     const fresh = await latest.refetch();
     if (fresh.data) {
       setBaseVersion(fresh.data.version);
-      form.reset(taskToForm(fresh.data, tz));
+      const values = taskToForm(fresh.data, tz);
+      form.reset(values);
+      setDetails(hasDetails(values));
       setErrorKind(null);
       toast.show({ text: 'נטענה הגרסה העדכנית של המשימה.' });
     }
@@ -128,91 +136,72 @@ function TaskEditor({ task }: { task: Task | null }) {
     }
   };
 
-  const levelSelect = (name: 'urgency' | 'importance', label: string) => (
-    <Controller
-      control={form.control}
-      name={name}
-      render={({ field }) => (
-        <SelectField
-          label={label}
-          value={field.value ?? ''}
-          onChange={(e) => field.onChange(e.target.value ? Number(e.target.value) : null)}
-        >
-          <option value="">לא נבחר</option>
-          {LEVELS.map((l) => (
-            <option key={l.id} value={l.id}>
-              {l.label}
-            </option>
-          ))}
-        </SelectField>
-      )}
-    />
-  );
-
   return (
     <div className="grid gap-s5 max-w-[640px]">
       <BackToTasks />
       <h1 className="text-title">{task ? 'פרטי משימה' : 'משימה חדשה'}</h1>
       <form noValidate onSubmit={(e) => void onSubmit(e)} className="grid gap-s4">
         <TextField label="שם המשימה" required maxLength={200} error={errors.title?.message} {...form.register('title')} />
-        <div className="grid gap-s1">
-          <label htmlFor="task-description" className="font-bold">
-            תיאור (אופציונלי)
-          </label>
-          <textarea
-            id="task-description"
-            rows={3}
-            maxLength={5000}
-            className="w-full min-h-[96px] rounded-md border border-control-border bg-panel text-text px-s3 py-s2 resize-y"
-            {...form.register('description')}
-          />
-        </div>
-
-        <div className="grid sm:grid-cols-2 gap-s4">
-          <Controller
-            control={form.control}
-            name="categoryId"
-            render={({ field }) => (
-              <SelectField label="קטגוריה" value={field.value ?? ''} onChange={(e) => field.onChange(e.target.value || null)}>
-                <option value="">ללא קטגוריה</option>
-                {(categories.data ?? []).map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </SelectField>
-            )}
-          />
-          <SelectField label="סטטוס" {...form.register('status')}>
-            {TASK_STATUSES.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.label}
-              </option>
-            ))}
-          </SelectField>
-        </div>
-
-        <fieldset className="grid gap-s3 border border-divider rounded-lg p-s4 m-0">
-          <legend className="font-bold px-s1">תאריך יעד (עד מתי)</legend>
+        <fieldset className="border-0 p-0 m-0 min-w-0">
+          <legend className="sr-only">מתי</legend>
           <div className="grid grid-cols-2 gap-s3">
-            <TextField label="תאריך" type="date" error={errors.dueDate?.message} {...form.register('dueDate')} />
-            <TextField label="שעה (אופציונלי)" type="time" error={errors.dueTime?.message} {...form.register('dueTime')} />
+            <TextField label="מתי" type="date" error={errors.scheduledDate?.message} {...form.register('scheduledDate')} />
+            <TextField label="שעה (לא חובה)" type="time" error={errors.scheduledTime?.message} {...form.register('scheduledTime')} />
           </div>
         </fieldset>
 
-        <fieldset className="grid gap-s3 border border-divider rounded-lg p-s4 m-0">
-          <legend className="font-bold px-s1">מועד ביצוע (מתי לעשות)</legend>
-          <p className="m-0 text-sm text-secondary">שינוי מועד הביצוע לא משנה את תאריך היעד.</p>
-          <div className="grid grid-cols-2 gap-s3">
-            <TextField label="תאריך" type="date" error={errors.scheduledDate?.message} {...form.register('scheduledDate')} />
-            <TextField label="שעה" type="time" error={errors.scheduledTime?.message} {...form.register('scheduledTime')} />
+        <Controller
+          control={form.control}
+          name="categoryId"
+          render={({ field }) => (
+            <SelectField label="קטגוריה" value={field.value ?? ''} onChange={(e) => field.onChange(e.target.value || null)}>
+              <option value="">ללא קטגוריה</option>
+              {(categories.data ?? []).map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </SelectField>
+          )}
+        />
+
+        <div>
+          <Button variant="ghost" aria-expanded={details} aria-controls="task-details" onClick={() => setDetails(!details)}>
+            <ChevronDown className={cn('size-5', details && 'rotate-180')} aria-hidden={true} />
+            {details ? 'פחות פרטים' : 'עוד פרטים'}
+          </Button>
+        </div>
+
+        <div id="task-details" hidden={!details} className={cn(details && 'grid gap-s4')}>
+          <div className="grid gap-s1">
+            <label htmlFor="task-description" className="font-bold">
+              תיאור
+            </label>
+            <textarea
+              id="task-description"
+              rows={3}
+              maxLength={5000}
+              className="w-full min-h-[96px] rounded-md border border-control-border bg-panel text-text px-s3 py-s2 resize-y"
+              {...form.register('description')}
+            />
           </div>
+
+          <fieldset className="grid gap-s3 border border-divider rounded-lg p-s4 m-0 min-w-0">
+            <legend className="font-bold px-s1">חייב להסתיים עד</legend>
+            <div className="grid grid-cols-2 gap-s3">
+              <TextField label="תאריך" type="date" error={errors.dueDate?.message} {...form.register('dueDate')} />
+              <TextField label="שעה" type="time" error={errors.dueTime?.message} {...form.register('dueTime')} />
+            </div>
+            <p className="m-0 text-sm text-secondary">שינוי של ״מתי״ לא משנה את המועד הזה.</p>
+          </fieldset>
+
           <Controller
             control={form.control}
             name="durationMinutes"
             render={({ field }) => (
               <TextField
-                label="משך משוער (דקות)"
+                ref={field.ref}
+                label="כמה זמן זה ייקח (בדקות)"
                 type="number"
                 inputMode="numeric"
                 min={1}
@@ -223,11 +212,30 @@ function TaskEditor({ task }: { task: Task | null }) {
               />
             )}
           />
-        </fieldset>
 
-        <div className="grid grid-cols-2 gap-s4">
-          {levelSelect('urgency', 'דחיפות')}
-          {levelSelect('importance', 'חשיבות')}
+          <div className="grid grid-cols-2 gap-s4">
+            <Controller
+              control={form.control}
+              name="urgency"
+              render={({ field }) => (
+                <SelectField label="דחיפות" value={field.value ?? ''} onChange={(e) => field.onChange(e.target.value ? Number(e.target.value) : null)}>
+                  <option value="">לא נבחרה</option>
+                  {LEVELS.map((l) => (
+                    <option key={l.id} value={l.id}>
+                      {l.label}
+                    </option>
+                  ))}
+                </SelectField>
+              )}
+            />
+            <SelectField label="סטטוס" {...form.register('status')}>
+              {TASK_STATUSES.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.label}
+                </option>
+              ))}
+            </SelectField>
+          </div>
         </div>
 
         {errorKind && (

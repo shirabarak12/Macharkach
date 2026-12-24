@@ -1,3 +1,5 @@
+import type { AddressForm, Theme } from '@shared/contracts';
+
 // Rows as the local server returns them (db/migrations). Dates are ISO text.
 export type Profile = {
   id: string;
@@ -20,7 +22,8 @@ export type Preferences = {
   proactive_enabled: boolean;
   challenge: string | null;
   life_areas: string[];
-  theme: string;
+  theme: Theme;
+  address_form: AddressForm | null;
   created_at: string;
   updated_at: string;
   version: number;
@@ -50,9 +53,9 @@ export type Task = {
   category_id: string | null;
   status: string;
   urgency: number | null;
-  importance: number | null;
   due_date: string | null;
   due_at: string | null;
+  scheduled_date: string | null;
   scheduled_start: string | null;
   scheduled_end: string | null;
   duration_minutes: number | null;

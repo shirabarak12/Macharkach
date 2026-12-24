@@ -35,7 +35,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         {toast && (
           <div
             key={toast.id}
-            className="pointer-events-auto bg-ink text-surface rounded-lg px-s4 py-s3 flex items-center gap-s3 max-w-[420px] shadow-[var(--shadow-dialog)]"
+            className="pointer-events-auto inverse rounded-lg px-s4 py-s3 flex items-center gap-s3 max-w-[420px] shadow-[var(--shadow-dialog)]"
           >
             <span className="flex-1">{toast.text}</span>
             {toast.actionLabel && toast.onAction && (
@@ -53,7 +53,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               type="button"
               onClick={dismiss}
               aria-label="סגירת ההודעה"
-              className="min-h-touch min-w-touch bg-transparent border-0 text-surface cursor-pointer"
+              className="min-h-touch min-w-touch bg-transparent border-0 text-inherit cursor-pointer"
             >
               ✕
             </button>

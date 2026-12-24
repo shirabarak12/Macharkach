@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { classifyTaskError, emptyTaskForm, formToFields, isOverdue, taskDateLabel, taskFormSchema, taskToForm, type TaskRow } from './tasks';
+import { classifyTaskError, emptyTaskForm, formToFields, hasDetails, isOverdue, progressText, taskDateLabel, taskFormSchema, taskToForm, type TaskRow } from './tasks';
 import { addDays, isValidDay, utcToZoned, zonedToUtcIso } from './zoned';
 
 const TZ = 'Asia/Jerusalem';
@@ -18,8 +18,13 @@ describe('task form (FR02, S05)', () => {
     expect(r.success).toBe(false);
     expect(r.error?.issues[0]?.message).toBe('התאריך לא תקין');
   });
-  it('a scheduled date needs a time', () => {
-    expect(taskFormSchema.safeParse({ ...emptyTaskForm, title: 'x', scheduledDate: '2026-12-10' }).success).toBe(false);
+  it('"when" may be a day without an hour, but not an hour without a day', () => {
+    expect(taskFormSchema.safeParse({ ...emptyTaskForm, title: 'x', scheduledDate: '2026-12-10' }).success).toBe(true);
+    expect(taskFormSchema.safeParse({ ...emptyTaskForm, title: 'x', scheduledTime: '10:00' }).success).toBe(false);
+  });
+  it('"more details" opens by itself only when something is filled there', () => {
+    expect(hasDetails({ ...emptyTaskForm, title: 'x', scheduledDate: '2026-12-10', categoryId: 'c' })).toBe(false);
+    expect(hasDetails({ ...emptyTaskForm, title: 'x', urgency: 3 })).toBe(true);
   });
   it('duration must be a positive whole number', () => {
     expect(taskFormSchema.safeParse({ ...emptyTaskForm, title: 'x', durationMinutes: 0 }).success).toBe(false);
@@ -35,6 +40,12 @@ describe('form <-> fields', () => {
     expect(a.due_date).toBe('2026-12-20');
     expect(b.due_date).toBe('2026-12-20');
     expect(a.scheduled_start).not.toBe(b.scheduled_start);
+  });
+  it('a day without an hour is kept as a day', () => {
+    const f = formToFields({ ...emptyTaskForm, title: 'x', scheduledDate: '2026-12-10' }, TZ);
+    expect(f).toMatchObject({ scheduled_date: '2026-12-10', scheduled_start: null, due_date: null });
+    const row: TaskRow = { id: '1', ...f, deleted_at: null, completed_at: null, created_at: '', version: 1 };
+    expect(taskToForm(row, TZ)).toMatchObject({ scheduledDate: '2026-12-10', scheduledTime: '' });
   });
   it('uses due_at only when a due time is given', () => {
     const f = formToFields({ ...emptyTaskForm, title: 'x', dueDate: '2026-12-20', dueTime: '18:00' }, TZ);
@@ -69,12 +80,18 @@ describe('time zones', () => {
 
 describe('list labels and overdue', () => {
   const row: TaskRow = {
-    id: '1', title: 'x', description: null, category_id: null, status: 'not_started', urgency: null, importance: null,
-    due_date: '2026-12-07', due_at: null, scheduled_start: '2026-12-08T07:00:00Z', scheduled_end: null,
+    id: '1', title: 'x', description: null, category_id: null, status: 'not_started', urgency: null,
+    due_date: '2026-12-07', due_at: null, scheduled_date: null, scheduled_start: '2026-12-08T07:00:00Z', scheduled_end: null,
     duration_minutes: null, timezone: TZ, deleted_at: null, completed_at: null, created_at: '', version: 1,
   };
   it('labels dates in Hebrew', () => {
-    expect(taskDateLabel(row, TZ, '2026-12-08')).toEqual(['ביצוע: היום 09:00', 'יעד: 7.12']);
+    expect(taskDateLabel(row, TZ, '2026-12-08')).toEqual(['היום 09:00', 'עד 7.12']);
+    expect(taskDateLabel({ ...row, due_date: null, scheduled_start: null, scheduled_date: '2026-12-09' }, TZ, '2026-12-08')).toEqual(['9.12']);
+  });
+  it('counts what was done today', () => {
+    expect(progressText(2, 5)).toBe('הושלמו 2 מתוך 5');
+    expect(progressText(1, 5)).toBe('הושלמה 1 מתוך 5');
+    expect(progressText(3, 3)).toBe('כל 3 המשימות של היום הושלמו');
   });
   it('overdue only when open and past due', () => {
     expect(isOverdue(row, '2026-12-08', new Date())).toBe(true);

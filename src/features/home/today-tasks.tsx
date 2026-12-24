@@ -8,12 +8,12 @@ import { useTaskList, useTaskMutations } from '@/features/tasks/api';
 import { TaskItem } from '@/features/tasks/task-item';
 import { useTaskActions } from '@/features/tasks/use-task-actions';
 import { useToday } from '@/features/tasks/use-today';
-import { TASK_ERROR_TEXT, classifyTaskError, emptyTaskForm, formToFields } from '@shared/tasks';
+import { TASK_ERROR_TEXT, classifyTaskError, emptyTaskForm, formToFields, progressText } from '@shared/tasks';
 
-/** S03: today's tasks (due or scheduled today) and quick add (FR04). Never invents tasks. */
+/** S03: today's tasks (planned for today or due today) and quick add (FR04). Never invents tasks. */
 export function TodayTasks() {
   const { tz, today, now } = useToday();
-  const list = useTaskList({ query: '', categoryId: null, status: null, date: 'today', deleted: false, today });
+  const list = useTaskList({ query: '', categoryId: null, status: null, date: 'today', deleted: false, today, pageSize: 100 });
   const categories = useCategories();
   const actions = useTaskActions();
   const m = useTaskMutations();
@@ -22,6 +22,7 @@ export function TodayTasks() {
   const [error, setError] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const tasks = list.data?.pages.flat() ?? [];
+  const done = tasks.filter((t) => t.status === 'completed').length;
   const byId = new Map((categories.data ?? []).map((c) => [c.id, c]));
 
   const add = async () => {
@@ -34,7 +35,7 @@ export function TodayTasks() {
     try {
       await m.save.mutateAsync({
         id: null,
-        fields: formToFields({ ...emptyTaskForm, title, dueDate: today }, tz),
+        fields: formToFields({ ...emptyTaskForm, title, scheduledDate: today }, tz),
         expectedVersion: null,
       });
       setTitle('');
@@ -112,6 +113,11 @@ export function TodayTasks() {
             />
           ))}
         </ul>
+      )}
+      {tasks.length > 0 && !list.hasNextPage && (
+        <p className="m-0 font-bold" data-testid="progress">
+          {progressText(done, tasks.length)}
+        </p>
       )}
     </section>
   );

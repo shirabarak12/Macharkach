@@ -4,7 +4,7 @@ import { cn } from '@/lib/cn';
 type Variant = 'primary' | 'secondary' | 'outline' | 'danger' | 'ghost';
 
 const variants: Record<Variant, string> = {
-  primary: 'bg-ink text-surface border-ink',
+  primary: 'bg-primary text-on-primary border-primary',
   secondary: 'bg-lavender text-ink border-focus',
   outline: 'bg-panel text-text border-control-border',
   danger: 'bg-panel text-danger border-control-border',

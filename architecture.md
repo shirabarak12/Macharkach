@@ -108,7 +108,7 @@ flowchart LR
 | preferences | timezone, address_form female/male/plural, theme light/dark/system, ai_enabled, morning_suggestion, reminder_enabled, life_areas, challenge |
 | availability | weekday, start_local, end_local, kind available/break |
 | categories | user_id, name, color |
-| tasks | owner_id או list_id, title, description, category_id, status, urgency, due_date/due_at, scheduled_start/end, duration_minutes, parent_id, recurrence_id, occurrence_key, completed_at, deleted_at |
+| tasks | owner_id או list_id, title, description, category_id, status, urgency, due_date/due_at, scheduled_date, scheduled_start/end, duration_minutes, parent_id, recurrence_id, occurrence_key, completed_at, deleted_at |
 | recurrence_rules | frequency, interval, weekdays, until_date, count, timezone |
 | task_history | event_type, old_schedule, new_schedule, local_day, operation_id, reversed_at |
 | calendar_events | user_id, title, start/end או תאריך יום שלם, timezone, source local/google, external_id |
@@ -127,8 +127,8 @@ flowchart LR
 
 כללים:
 - לכל משימה בדיוק בעלים אחד: משתמש או רשימה משותפת.
-- **״מתי״ במסך** נשמר ב-`scheduled_start`, ו**״חייב להסתיים עד״** ב-`due_date` או ב-`due_at`. משימה עם תאריך בלי שעה צריכה שדה `scheduled_date`, שנוסף בשלב 2. ההוספה המהירה, שכיום שומרת תאריך יעד, תשמור ״מתי״.
-- `importance` יורד בשלב 2. טבלת התלויות מתוך M3 אינה נכנסת.
+- **״מתי״ במסך** נשמר ב-`scheduled_start`, או ב-`scheduled_date` כשאין שעה. **״חייב להסתיים עד״** נשמר ב-`due_date` או ב-`due_at`. ההוספה המהירה שומרת ״מתי״.
+- שדה `importance` ירד בשלב 2. טבלת התלויות מתוך M3 אינה נכנסת.
 - משימה חודשית שהיום שלה אינו קיים בחודש עוברת ליום האחרון.
 - מחיקה רכה ל-30 יום, ואחריה ניקוי יומי של השרת.
 - כל כתיבה חשובה כוללת `expected_version` ו-`operation_id`. עריכה מקבילה מזוהה, ופעולה שחוזרת אינה מתבצעת פעמיים.

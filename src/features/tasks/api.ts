@@ -15,11 +15,13 @@ export type TaskFilters = {
   date: DateFilter | null;
   deleted: boolean;
   today: string;
+  pageSize?: number;
 };
 
 export function useTaskList(filters: TaskFilters) {
   const { session } = useAuth();
   const userId = session?.user.id ?? '';
+  const pageSize = filters.pageSize ?? PAGE_SIZE;
   return useInfiniteQuery({
     queryKey: queryKeys.taskList(userId, filters),
     enabled: Boolean(userId),
@@ -33,11 +35,11 @@ export function useTaskList(filters: TaskFilters) {
         today: filters.today,
         deleted: filters.deleted,
         cursor: pageParam,
-        limit: PAGE_SIZE,
+        limit: pageSize,
       }),
     getNextPageParam: (last) => {
       const tail = last.at(-1);
-      return last.length === PAGE_SIZE && tail ? { created: tail.created_at, id: tail.id } : null;
+      return last.length === pageSize && tail ? { created: tail.created_at, id: tail.id } : null;
     },
   });
 }

@@ -60,10 +60,30 @@ async function expectError(sql, params, re) {
 try {
   // 1. Empty database -> all migrations in order.
   const migDir = join(here, '..', 'migrations');
+  const upgraded = randomUUID(); // a user who was already there before stage 2
   for (const f of readdirSync(migDir).filter((f) => f.endsWith('.sql')).sort()) {
+    if (f.endsWith('_stage2.sql')) {
+      await db.query(`insert into auth.users (id, email) values ($1, 'old@example.test')`, [upgraded]);
+      await db.query(`insert into public.tasks (owner_id, title, importance, due_date) values ($1, 'משימה ישנה', 3, '2026-12-20')`, [upgraded]);
+      await db.query(`insert into public.categories (user_id, name, color) values ($1, 'גינה', 'pistachio')`, [upgraded]);
+      await db.query(`update public.categories set color = 'pink' where user_id = $1 and name = 'כללי'`, [upgraded]);
+    }
     await db.query(readFileSync(join(migDir, f), 'utf8'));
     results.push(`  ✓ migration ${f}`);
   }
+
+  await test('stage 2 keeps existing tasks and gives existing categories their new colours', async () => {
+    const t = await db.query(`select title, to_char(due_date, 'YYYY-MM-DD') as due, scheduled_date from public.tasks where owner_id = $1`, [upgraded]);
+    assert.deepEqual(t.rows, [{ title: 'משימה ישנה', due: '2026-12-20', scheduled_date: null }]);
+    const c = await db.query('select name, color from public.categories where user_id = $1', [upgraded]);
+    const colorOf = Object.fromEntries(c.rows.map((r) => [r.name, r.color]));
+    assert.equal(c.rowCount, 13);
+    assert.equal(colorOf['זוגיות'], 'couple');
+    assert.equal(colorOf['משפחה וחברים'], 'family');
+    assert.equal(colorOf['גינה'], 'health');
+    assert.equal(colorOf['כללי'], 'couple', 'a colour the user picked stays close to it');
+  });
+  await db.query('delete from auth.users where id = $1', [upgraded]);
 
   const userA = randomUUID();
   const userB = randomUUID();
@@ -370,6 +390,43 @@ try {
     assert.deepEqual((await search({ status: 'completed' })).map((t) => t.title), ['הושלמה']);
   });
 
+  await test('"when" may be a day without an hour, and appears in the date filters', async () => {
+    await setupUsers();
+    await as(userA);
+    const t = await save({ title: 'לשתול עציץ', scheduled_date: '2026-12-08' });
+    const today = '2026-12-08';
+    assert.deepEqual((await search({ date: 'today', today })).map((x) => x.title), ['לשתול עציץ']);
+    assert.equal((await search({ date: 'week', today })).length, 1);
+    assert.equal((await search({ date: 'none', today })).length, 0);
+    assert.equal((await search({ date: 'overdue', today: '2026-12-10' })).length, 0);
+    await save({ title: 'לשתול עציץ', scheduled_date: '2026-12-09' }, t.id, t.version);
+    const h = await db.query('select event_type from public.task_history where task_id = $1 order by created_at, event_type', [t.id]);
+    assert.deepEqual(h.rows.map((x) => x.event_type).sort(), ['created', 'rescheduled']);
+    await expectError(
+      'select public.task_save(null, $1, null, $2)',
+      [JSON.stringify({ title: 'x', scheduled_date: '2026-12-10', scheduled_start: '2026-12-10T10:00:00Z' }), op()],
+      /tasks_one_schedule/,
+    );
+  });
+
+  await test('the 12 default categories have 12 different colours', async () => {
+    await setupUsers();
+    await as(userA);
+    const r = await db.query('select count(*)::int as n, count(distinct color)::int as colours from public.categories');
+    assert.deepEqual(r.rows[0], { n: 12, colours: 12 });
+    await expectError(`insert into public.categories (name, color) values ('ישן', 'pistachio')`, [], /categories_color_check/);
+  });
+
+  await test('form of address and display: own row only, known values only', async () => {
+    await setupUsers();
+    await as(userA);
+    await db.query(`update public.preferences set address_form = 'female', theme = 'dark'`);
+    await expectError(`update public.preferences set address_form = 'other'`, [], /address_form_check/);
+    await as(userB);
+    const r = await db.query('select address_form, theme from public.preferences');
+    assert.deepEqual(r.rows, [{ address_form: null, theme: 'light' }]);
+  });
+
   await test('complete sets completed_at; reopening clears it', async () => {
     await setupUsers();
     await as(userA);
@@ -423,8 +480,8 @@ try {
   await test("categories: unique names per user; cannot touch another user's", async () => {
     await setupUsers();
     await as(userA);
-    await db.query(`insert into public.categories (name, color) values ('תחביב חדש', 'pink')`);
-    await expectError(`insert into public.categories (name, color) values (' תחביב חדש ', 'blue')`, [], /categories_name_per_user/);
+    await db.query(`insert into public.categories (name, color) values ('תחביב חדש', 'couple')`);
+    await expectError(`insert into public.categories (name, color) values (' תחביב חדש ', 'work')`, [], /categories_name_per_user/);
     await expectError(`insert into public.categories (user_id, name) values ($1, 'פריצה')`, [userB], /row-level security|permission denied/);
     await as(userB);
     const own = await db.query(`select count(*)::int as n from public.categories where name = 'תחביב חדש'`);

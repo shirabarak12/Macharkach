@@ -30,7 +30,7 @@ export function ConfirmDialog({ open, title, children, confirmLabel, cancelLabel
         onCancel();
       }}
       aria-labelledby="confirm-title"
-      className="m-auto rounded-lg border border-divider bg-panel text-text p-s5 w-[min(92vw,420px)] shadow-[var(--shadow-dialog)] backdrop:bg-ink/40"
+      className="m-auto rounded-lg border border-divider bg-panel text-text p-s5 w-[min(92vw,420px)] shadow-[var(--shadow-dialog)] backdrop:bg-ink/60"
     >
       <h2 id="confirm-title" className="text-sub mb-s3">
         {title}

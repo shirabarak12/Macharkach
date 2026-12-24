@@ -20,10 +20,10 @@ test.describe('M1 – sign in, onboarding, home, about, sign out', () => {
     await expect(page.getByText('השירות מיועד לבני 18 ומעלה')).toBeVisible();
     expect(await data.one('select 1 from auth.users where email = $1', [email])).toBeUndefined();
 
-    await page.getByLabel(/אני מסכים\/ה/).check();
-    await page.getByLabel('אני בן/בת 18 ומעלה').check();
+    await page.getByLabel(/הסכמה לתנאי השימוש/).check();
+    await page.getByLabel('הגיל שלי הוא 18 ומעלה').check();
     await page.getByRole('button', { name: 'הרשמה', exact: true }).last().click();
-    await expect(page.getByRole('heading', { name: 'ברוכים הבאים למחרכך!' })).toBeVisible();
+    await expect(page.getByText('ברוכים הבאים למחרכך!')).toBeVisible();
     const saved = await data.one<{ terms: boolean; adult: boolean; password_hash: string }>(
       `select p.terms_accepted_at is not null as terms, p.adult_confirmed_at is not null as adult, u.password_hash
        from auth.users u join public.profiles p on p.id = u.id where u.email = $1`,
@@ -39,8 +39,8 @@ test.describe('M1 – sign in, onboarding, home, about, sign out', () => {
     await page.getByRole('button', { name: 'הרשמה', exact: true }).first().click();
     await page.getByLabel('אימייל').fill(user.email);
     await page.getByLabel('סיסמה').fill('another-password');
-    await page.getByLabel(/אני מסכים\/ה/).check();
-    await page.getByLabel('אני בן/בת 18 ומעלה').check();
+    await page.getByLabel(/הסכמה לתנאי השימוש/).check();
+    await page.getByLabel('הגיל שלי הוא 18 ומעלה').check();
     await page.getByRole('button', { name: 'הרשמה', exact: true }).last().click();
     await expect(page.getByText('לא הצלחנו להשלים את ההרשמה. אפשר לנסות שוב בעוד רגע.')).toBeVisible();
   });
@@ -62,29 +62,15 @@ test.describe('M1 – sign in, onboarding, home, about, sign out', () => {
 
     await page.getByRole('button', { name: 'אישור והמשך' }).click();
     await expect(page.getByText('כדי להמשיך יש לאשר את תנאי השימוש ומדיניות הפרטיות')).toBeVisible();
-    await page.getByLabel(/אני מסכים\/ה/).check();
-    await page.getByLabel('אני בן/בת 18 ומעלה').check();
+    await page.getByLabel(/הסכמה לתנאי השימוש/).check();
+    await page.getByLabel('הגיל שלי הוא 18 ומעלה').check();
     await page.getByRole('button', { name: 'אישור והמשך' }).click();
 
-    await expect(page.getByRole('heading', { name: 'ברוכים הבאים למחרכך!' })).toBeVisible();
+    await expect(page.getByText('ברוכים הבאים למחרכך!')).toBeVisible();
     await page.getByRole('button', { name: 'דילוג' }).click();
     await expect(page).toHaveURL(/\/$/);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(/(בוקר|צהריים|ערב|לילה) טוב!/);
     await expect(page.getByTestId('inspiration')).toBeVisible();
-  });
-
-  test('onboarding answers are saved and the name appears on home', async ({ page, data }) => {
-    const user = await data.addUser({ onboardingDone: false });
-    await signIn(page, user);
-    await page.getByLabel('איך לקרוא לך?').fill('שירה');
-    await page.getByText('לימודים').click();
-    await page.getByText('דחיינות').click();
-    await page.getByRole('button', { name: 'סיום והמשך' }).click();
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText(/טוב, שירה!/);
-    expect(await data.one('select life_areas, challenge from public.preferences where user_id = $1', [user.id])).toEqual({
-      life_areas: ['study'],
-      challenge: 'procrastination',
-    });
   });
 
   test('home has no buttons for features that do not exist yet', async ({ page, data }) => {

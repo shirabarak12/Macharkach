@@ -14,12 +14,20 @@ export const LEVELS = [
   { id: 3, label: 'גבוהה' },
 ] as const;
 
+/** One colour for each default category (design.md 2.3); new categories choose from the same 12. */
 export const CATEGORY_COLORS = [
-  { id: 'pistachio', label: 'ירוק' },
-  { id: 'lavender', label: 'סגול' },
-  { id: 'butter', label: 'צהוב' },
-  { id: 'pink', label: 'ורוד' },
-  { id: 'blue', label: 'תכלת' },
+  { id: 'work', label: 'כחול' },
+  { id: 'home', label: 'צהוב' },
+  { id: 'study', label: 'סגול' },
+  { id: 'couple', label: 'ורוד' },
+  { id: 'family', label: 'אפרסק' },
+  { id: 'health', label: 'ירוק בהיר' },
+  { id: 'money', label: 'ירוק' },
+  { id: 'errands', label: 'טורקיז' },
+  { id: 'leisure', label: 'כתום' },
+  { id: 'self', label: 'לילך' },
+  { id: 'growth', label: 'חול' },
+  { id: 'general', label: 'אפור' },
 ] as const;
 export type CategoryColor = (typeof CATEGORY_COLORS)[number]['id'];
 
@@ -46,7 +54,6 @@ export const taskFormSchema = z
     categoryId: z.string().nullable(),
     status: z.enum(['not_started', 'in_progress', 'completed']),
     urgency: level,
-    importance: level,
     dueDate: optionalDay,
     dueTime: optionalTime,
     scheduledDate: optionalDay,
@@ -59,11 +66,9 @@ export const taskFormSchema = z
       .nullable(),
   })
   .superRefine((v, ctx) => {
-    if (v.dueTime && !v.dueDate) ctx.addIssue({ code: 'custom', path: ['dueDate'], message: 'יש לבחור תאריך לשעת היעד' });
-    if (v.scheduledDate && !v.scheduledTime)
-      ctx.addIssue({ code: 'custom', path: ['scheduledTime'], message: 'יש לבחור שעה לביצוע' });
+    if (v.dueTime && !v.dueDate) ctx.addIssue({ code: 'custom', path: ['dueDate'], message: 'יש לבחור תאריך לשעה הזאת' });
     if (v.scheduledTime && !v.scheduledDate)
-      ctx.addIssue({ code: 'custom', path: ['scheduledDate'], message: 'יש לבחור תאריך לביצוע' });
+      ctx.addIssue({ code: 'custom', path: ['scheduledDate'], message: 'יש לבחור תאריך לשעה הזאת' });
   });
 
 export type TaskForm = z.infer<typeof taskFormSchema>;
@@ -74,7 +79,6 @@ export const emptyTaskForm: TaskForm = {
   categoryId: null,
   status: 'not_started',
   urgency: null,
-  importance: null,
   dueDate: '',
   dueTime: '',
   scheduledDate: '',
@@ -89,9 +93,9 @@ export type TaskFields = {
   category_id: string | null;
   status: TaskStatus;
   urgency: number | null;
-  importance: number | null;
   due_date: string | null;
   due_at: string | null;
+  scheduled_date: string | null;
   scheduled_start: string | null;
   scheduled_end: string | null;
   duration_minutes: number | null;
@@ -105,9 +109,9 @@ export type TaskRow = {
   category_id: string | null;
   status: TaskStatus | string;
   urgency: number | null;
-  importance: number | null;
   due_date: string | null;
   due_at: string | null;
+  scheduled_date: string | null;
   scheduled_start: string | null;
   scheduled_end: string | null;
   duration_minutes: number | null;
@@ -118,7 +122,7 @@ export type TaskRow = {
   version: number;
 };
 
-/** Form -> fields. Due date and scheduled time are independent (FR02). */
+/** Form -> fields. "When" (scheduled) and "must be done by" (due) are independent (FR02). */
 export function formToFields(form: TaskForm, timeZone: string): TaskFields {
   const dueAt = form.dueDate && form.dueTime ? zonedToUtcIso(form.dueDate, form.dueTime, timeZone) : null;
   const start =
@@ -131,9 +135,9 @@ export function formToFields(form: TaskForm, timeZone: string): TaskFields {
     category_id: form.categoryId || null,
     status: form.status,
     urgency: form.urgency,
-    importance: form.importance,
     due_date: form.dueDate && !form.dueTime ? form.dueDate : null,
     due_at: dueAt,
+    scheduled_date: form.scheduledDate && !form.scheduledTime ? form.scheduledDate : null,
     scheduled_start: start,
     scheduled_end: end,
     duration_minutes: form.durationMinutes,
@@ -152,16 +156,15 @@ export function taskToForm(t: TaskRow, timeZone: string): TaskForm {
     categoryId: t.category_id,
     status,
     urgency: lvl(t.urgency),
-    importance: lvl(t.importance),
     dueDate: due ? due.day : (t.due_date ?? ''),
     dueTime: due ? due.time : '',
-    scheduledDate: sched?.day ?? '',
+    scheduledDate: sched?.day ?? t.scheduled_date ?? '',
     scheduledTime: sched?.time ?? '',
     durationMinutes: t.duration_minutes,
   };
 }
 
-/** Short Hebrew label for a task's dates in lists, e.g. "יעד: 20.12" / "ביצוע: היום 09:00". */
+/** Short Hebrew label for a task's dates in lists, e.g. "היום 09:00" and "עד 20.12". */
 export function taskDateLabel(t: TaskRow, timeZone: string, today: string): string[] {
   const fmtDay = (day: string) => {
     if (day === today) return 'היום';
@@ -171,15 +174,28 @@ export function taskDateLabel(t: TaskRow, timeZone: string, today: string): stri
   const labels: string[] = [];
   if (t.scheduled_start) {
     const z = utcToZoned(t.scheduled_start, timeZone);
-    labels.push(`ביצוע: ${fmtDay(z.day)} ${z.time}`);
+    labels.push(`${fmtDay(z.day)} ${z.time}`);
+  } else if (t.scheduled_date) {
+    labels.push(fmtDay(t.scheduled_date));
   }
   if (t.due_at) {
     const z = utcToZoned(t.due_at, timeZone);
-    labels.push(`יעד: ${fmtDay(z.day)} ${z.time}`);
+    labels.push(`עד ${fmtDay(z.day)} ${z.time}`);
   } else if (t.due_date) {
-    labels.push(`יעד: ${fmtDay(t.due_date)}`);
+    labels.push(`עד ${fmtDay(t.due_date)}`);
   }
   return labels;
+}
+
+/** Fields under "more details"; the section opens by itself when one of them is filled. */
+export function hasDetails(f: TaskForm): boolean {
+  return Boolean(f.description || f.dueDate || f.dueTime || f.durationMinutes || f.urgency || f.status !== 'not_started');
+}
+
+/** The home progress line (FR04), e.g. "הושלמו 2 מתוך 5". */
+export function progressText(done: number, total: number): string {
+  if (done === total) return total === 1 ? 'המשימה של היום הושלמה' : `כל ${total} המשימות של היום הושלמו`;
+  return done === 1 ? `הושלמה 1 מתוך ${total}` : `הושלמו ${done} מתוך ${total}`;
 }
 
 export function isOverdue(t: TaskRow, today: string, now: Date): boolean {

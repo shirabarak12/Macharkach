@@ -22,7 +22,7 @@ function ColorPicker({ value, onChange, name }: { value: string; onChange: (c: s
             className={cn(
               'inline-flex items-center gap-s1 min-h-touch px-s3 rounded-full border cursor-pointer text-ink has-[:focus-visible]:outline has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-focus',
               colorClass(c.id),
-              value === c.id ? 'border-ink font-bold' : 'border-transparent',
+              value === c.id ? 'border-text font-bold' : 'border-transparent',
             )}
           >
             <input type="radio" name={name} className="sr-only" checked={value === c.id} onChange={() => onChange(c.id)} />
@@ -41,7 +41,10 @@ export function CategoriesPage() {
   const m = useCategoryMutations();
   const toast = useToast();
   const [name, setName] = useState('');
-  const [color, setColor] = useState('lavender');
+  const [picked, setPicked] = useState<string | null>(null);
+  // Suggests a colour no category uses yet, so every category keeps its own.
+  const used = new Set((categories.data ?? []).map((c) => c.color));
+  const color = picked ?? CATEGORY_COLORS.find((c) => !used.has(c.id))?.id ?? 'general';
   const [createError, setCreateError] = useState<string | null>(null);
   const [editing, setEditing] = useState<Category | null>(null);
   const [toDelete, setToDelete] = useState<Category | null>(null);
@@ -55,6 +58,7 @@ export function CategoriesPage() {
     try {
       await m.create.mutateAsync({ name, color });
       setName('');
+      setPicked(null);
       toast.show({ text: 'הקטגוריה נוספה.' });
     } catch (e) {
       setCreateError(categoryErrorText(e));
@@ -76,7 +80,7 @@ export function CategoriesPage() {
       >
         <h2 className="text-card">קטגוריה חדשה</h2>
         <TextField label="שם" maxLength={40} value={name} onChange={(e) => setName(e.target.value)} error={createError ?? undefined} />
-        <ColorPicker value={color} onChange={setColor} name="new-color" />
+        <ColorPicker value={color} onChange={setPicked} name="new-color" />
         <div>
           <Button type="submit" variant="primary" loading={m.create.isPending}>
             הוספה

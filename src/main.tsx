@@ -4,10 +4,14 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { RouterProvider } from 'react-router-dom';
 import { AuthProvider } from '@/app/auth-context';
 import { ErrorBoundary } from '@/app/error-boundary';
+import { ThemeSync } from '@/app/theme-sync';
 import { router } from '@/app/router';
 import { UpdatePrompt } from '@/pwa/update-prompt';
 import { ToastProvider } from '@/components/ui/toast';
+import { applyRememberedTheme } from '@/lib/theme';
 import '@/styles/global.css';
+
+applyRememberedTheme();
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -24,6 +28,7 @@ createRoot(root).render(
     <ErrorBoundary>
       <QueryClientProvider client={queryClient}>
         <AuthProvider>
+          <ThemeSync />
           <ToastProvider>
             <RouterProvider router={router} />
             <UpdatePrompt />

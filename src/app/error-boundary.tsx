@@ -13,7 +13,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { failed: 
         <p>אפשר לטעון את העמוד מחדש. המידע שנשמר בשרת לא נפגע.</p>
         <button
           type="button"
-          className="min-h-touch rounded-md bg-ink text-surface font-bold px-s4"
+          className="min-h-touch rounded-md bg-primary text-on-primary font-bold px-s4"
           onClick={() => window.location.reload()}
         >
           טעינה מחדש

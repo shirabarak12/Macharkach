@@ -4,6 +4,7 @@ import { Card } from '@/components/ui/card';
 import { ErrorNotice } from '@/components/ui/status';
 import { localDay } from '@shared/dates';
 import { pickDailyMessage } from '@shared/inspiration';
+import { useSay } from '@/features/profile/use-say';
 import { useInspirationPool } from './api';
 import { greetingText, hebrewDate } from './greeting';
 import { TodayTasks } from './today-tasks';
@@ -23,6 +24,7 @@ export function HomePage() {
   const profile = useProfile();
   const pool = useInspirationPool();
   const now = useNow();
+  const say = useSay();
   if (!profile.data) return null; // RequireReady already loaded it.
   const { profile: p, preferences } = profile.data;
   const tz = preferences.timezone;
@@ -34,13 +36,13 @@ export function HomePage() {
       <header className="grid gap-s1">
         <p className="m-0 text-secondary text-sm">{hebrewDate(now, tz)}</p>
         <h1 className="text-title">{greetingText(now, tz, p.display_name)}</h1>
-        <p className="m-0">בואו נעשה קצת סדר בחיים.</p>
+        <p className="m-0">{say({ female: 'בואי נעשה קצת סדר בחיים.', male: 'בוא נעשה קצת סדר בחיים.', plural: 'בואו נעשה קצת סדר בחיים.' })}</p>
       </header>
 
       <section aria-labelledby="inspiration-title">
         <Card tone="pistachio" className="grid gap-s1">
           <h2 id="inspiration-title" className="text-sm font-bold">
-            תזכורת קטנה לעצמך
+            {say({ one: 'תזכורת קטנה לעצמך', plural: 'תזכורת קטנה לעצמכם' })}
           </h2>
           {pool.isPending ? (
             <p className="m-0 text-card" role="status">

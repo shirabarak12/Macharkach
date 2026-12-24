@@ -31,9 +31,9 @@ test.describe('M2 – personal tasks and categories', () => {
     const t = await data.addTask(user, { title: 'מצגת', due_date: '2026-12-20', scheduled_start: '2026-12-10T07:00:00.000Z', timezone: 'Asia/Jerusalem' });
     await signIn(page, user);
     await page.goto(`/tasks/${t.id}`);
-    const sched = page.getByRole('group', { name: 'מועד ביצוע (מתי לעשות)' });
-    await expect(sched.getByLabel('תאריך')).toHaveValue('2026-12-10');
-    await sched.getByLabel('תאריך').fill('2026-12-12');
+    const when = page.getByLabel('מתי', { exact: true }).and(page.locator('input'));
+    await expect(when).toHaveValue('2026-12-10');
+    await when.fill('2026-12-12');
     await page.getByRole('button', { name: 'שמירה' }).click();
     await expect(page).toHaveURL(/\/tasks$/);
     expect((await data.tasks(user))[0]).toMatchObject({ due_date: '2026-12-20', scheduled_start: '2026-12-12T07:00:00+00:00' });
@@ -117,7 +117,7 @@ test.describe('M2 – personal tasks and categories', () => {
     await signIn(page, user);
     await page.goto('/settings/categories');
     await page.getByLabel('שם', { exact: true }).fill('גינה');
-    await page.getByText('ירוק').first().click();
+    await page.getByText('ירוק בהיר').click();
     await page.getByRole('button', { name: 'הוספה' }).click();
     await expect(page.getByTestId('category-list')).toContainText('גינה');
     await page.goto('/tasks/new');
@@ -160,11 +160,12 @@ test.describe('M2 – personal tasks and categories', () => {
     await page.getByRole('button', { name: 'הוספה' }).click();
     const today = page.getByTestId('today-list');
     await expect(today).toContainText('לשלוח מסמכים');
-    expect((await data.tasks(user)).find((x) => x.title === 'לשלוח מסמכים')?.due_date).toBe('2026-12-08');
+    expect((await data.tasks(user)).find((x) => x.title === 'לשלוח מסמכים')).toMatchObject({ scheduled_date: '2026-12-08', due_date: null });
 
     // The box changes only after the server confirms (no success before save).
     await today.getByRole('checkbox', { name: 'סימון כהושלמה: לשלוח מסמכים' }).click();
     await expect(page.getByText('כל הכבוד! המשימה סומנה כהושלמה.')).toBeVisible();
+    await expect(page.getByTestId('progress')).toHaveText('המשימה של היום הושלמה');
     await expect(today.getByRole('checkbox', { name: 'סימון כלא הושלמה: לשלוח מסמכים' })).toBeChecked();
   });
 });
