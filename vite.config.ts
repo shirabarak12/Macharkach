@@ -8,8 +8,8 @@ import { readFileSync } from 'node:fs';
 const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as {
   version: string;
 };
-// Build metadata shown on the About screen (S17). Cloudflare Pages sets CF_PAGES_COMMIT_SHA.
-const commit = (process.env.CF_PAGES_COMMIT_SHA ?? process.env.GITHUB_SHA ?? '').slice(0, 7);
+// Build metadata shown on the About screen (S17).
+const commit = (process.env.APP_COMMIT ?? process.env.GITHUB_SHA ?? '').slice(0, 7);
 
 export default defineConfig({
   define: {
@@ -23,6 +23,8 @@ export default defineConfig({
       '@shared': fileURLToPath(new URL('./shared', import.meta.url)),
     },
   },
+  // `npm run dev`: the screens reload while editing and the API comes from the server on port 3000.
+  server: { proxy: { '/api': 'http://localhost:3000' } },
   plugins: [
     react(),
     tailwindcss(),
@@ -51,6 +53,7 @@ export default defineConfig({
         // App shell and static assets only. No runtime caching of private API responses (architecture §13).
         globPatterns: ['**/*.{js,css,html,png,svg,woff,woff2}'],
         navigateFallback: '/index.html',
+        navigateFallbackDenylist: [/^\/api\//],
         cleanupOutdatedCaches: true,
         runtimeCaching: [],
       },

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ChevronLeft, Info, LogOut, Shield, User, FileText, Tags } from 'lucide-react';
+import { ChevronLeft, Info, LogOut, Shield, User, Users, FileText, Tags } from 'lucide-react';
 import type { ComponentType } from 'react';
 import { useAuth } from '@/app/auth-context';
 import { useProfile } from '@/features/profile/api';
@@ -17,6 +17,8 @@ const ROWS: Row[] = [
   { to: '/legal/privacy', label: 'מדיניות פרטיות', icon: Shield },
   { to: '/settings/about', label: 'אודות', icon: Info },
 ];
+
+const ADMIN_ROW: Row = { to: '/admin', label: 'ניהול מערכת', icon: Users };
 
 /** S16 (basic). */
 export function SettingsPage() {
@@ -35,6 +37,8 @@ export function SettingsPage() {
     navigate('/auth', { replace: true });
   };
 
+  const rows = session?.user.role === 'admin' ? [ADMIN_ROW, ...ROWS] : ROWS;
+
   return (
     <div className="grid gap-s5 max-w-[640px]">
       <header className="grid gap-s1">
@@ -46,7 +50,7 @@ export function SettingsPage() {
       </header>
       <nav aria-label="הגדרות">
         <ul className="list-none m-0 p-0 bg-panel border border-divider rounded-lg">
-          {ROWS.map(({ to, label, icon: Icon }) => (
+          {rows.map(({ to, label, icon: Icon }) => (
             <li key={to} className="border-b border-divider last:border-b-0">
               <Link to={to} className="flex items-center gap-s3 min-h-touch px-s4 py-s3 no-underline text-text">
                 <Icon className="size-6" aria-hidden={true} />

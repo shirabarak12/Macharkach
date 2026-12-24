@@ -1,0 +1,45 @@
+# מחרכך על המחשב: docker compose up -d --build   ואז http://localhost:3000
+name: macharkach
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: macharkach
+      # The database has no port on this computer; only the app container can reach it.
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-local-only}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+      - ./local/backups:/backups
+      - ./scripts/db:/scripts:ro
+    healthcheck:
+      # -h: during first start PostgreSQL listens on the socket only, before it is really ready.
+      test: ['CMD', 'pg_isready', '-h', '127.0.0.1', '-U', 'postgres', '-d', 'macharkach']
+      interval: 3s
+      timeout: 5s
+      retries: 30
+
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - '127.0.0.1:3000:3000'
+    environment:
+      DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD:-local-only}@db:5432/macharkach
+      HOST: 0.0.0.0
+      DEMO_PASSWORD: ${DEMO_PASSWORD:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+    volumes:
+      - ./local:/app/local
+    healthcheck:
+      test: ['CMD', 'wget', '-qO-', 'http://127.0.0.1:3000/api/health']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+volumes:
+  db-data:

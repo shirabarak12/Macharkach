@@ -38,7 +38,7 @@ async function test(name, fn) {
 async function as(userId) {
   await db.query('reset role');
   await db.query(`select set_config('request.jwt.claims', $1, true)`, [
-    JSON.stringify({ sub: userId, role: 'authenticated' }),
+    JSON.stringify({ sub: userId }),
   ]);
   await db.query('set local role authenticated');
 }
@@ -58,9 +58,7 @@ async function expectError(sql, params, re) {
 }
 
 try {
-  // 1. Empty database -> shim (if needed) -> all migrations in order.
-  const { rows } = await db.query(`select 1 from pg_namespace where nspname = 'auth'`);
-  if (rows.length === 0) await db.query(readFileSync(join(here, 'supabase-shim.sql'), 'utf8'));
+  // 1. Empty database -> all migrations in order.
   const migDir = join(here, '..', 'migrations');
   for (const f of readdirSync(migDir).filter((f) => f.endsWith('.sql')).sort()) {
     await db.query(readFileSync(join(migDir, f), 'utf8'));
@@ -161,9 +159,9 @@ try {
     const withConsent = randomUUID();
     const noConsent = randomUUID();
     await db.query(
-      `insert into auth.users (id, raw_user_meta_data) values
-       ($1, '{"terms_version":"2026-12-08","privacy_version":"2026-12-08","adult_confirmed":true}'),
-       ($2, '{"terms_version":"2026-12-08","privacy_version":"2026-12-08","adult_confirmed":false}')`,
+      `insert into auth.users (id, email, raw_user_meta_data) values
+       ($1, 'c@example.test', '{"terms_version":"2026-12-08","privacy_version":"2026-12-08","adult_confirmed":true}'),
+       ($2, 'd@example.test', '{"terms_version":"2026-12-08","privacy_version":"2026-12-08","adult_confirmed":false}')`,
       [withConsent, noConsent],
     );
     const r = await db.query('select id, terms_accepted_at, adult_confirmed_at from public.profiles where id in ($1, $2)', [withConsent, noConsent]);
@@ -448,6 +446,86 @@ try {
     await as(userB);
     assert.equal((await db.query('select * from public.task_history')).rowCount, 0);
     await expectError('select * from private.idempotency', [], /permission denied/);
+  });
+
+  // ---- Administrator (PRD FR18) ----
+  const adminId = randomUUID();
+  const setupAdmin = async () => {
+    await setupUsers();
+    await db.query(`insert into auth.users (id, email, role, password_hash) values ($1, 'admin@example.test', 'admin', 'h')`, [adminId]);
+  };
+
+  await test('accounts and sessions cannot be read by any signed-in user, admin included', async () => {
+    await setupAdmin();
+    for (const id of [userA, adminId]) {
+      await as(id);
+      await expectError('select * from auth.users', [], /permission denied/);
+      await expectError('select * from private.sessions', [], /permission denied/);
+    }
+  });
+
+  await test('admin functions are refused for regular users and for visitors', async () => {
+    await setupAdmin();
+    const calls = [
+      ['select * from public.admin_list_users()', []],
+      [`select public.admin_create_user('x@example.test', 'h', 'x')`, []],
+      ['select public.admin_set_blocked($1, true)', [userB]],
+      [`select public.admin_reset_password($1, 'h2')`, [userB]],
+    ];
+    await as(userA);
+    for (const [sql, params] of calls) await expectError(sql, params, /admin only/);
+    await asAnon();
+    for (const [sql, params] of calls) await expectError(sql, params, /permission denied/);
+  });
+
+  await test('admin lists, adds, blocks and resets; blocking and reset end the sessions', async () => {
+    await setupAdmin();
+    const session = () => db.query(`insert into private.sessions (token_hash, user_id, expires_at) values ('t', $1, now() + interval '1 day')`, [userA]);
+    const sessions = async () => {
+      await asAdmin();
+      return (await db.query('select 1 from private.sessions where user_id = $1', [userA])).rowCount;
+    };
+    await session();
+    await as(adminId);
+    assert.equal((await db.query('select * from public.admin_list_users()')).rowCount, 3);
+    await db.query(`select public.admin_create_user(' New@Example.test ', 'h', 'חדש')`);
+    const added = (await db.query('select * from public.admin_list_users()')).rows.find((u) => u.email === 'new@example.test');
+    assert.equal(added.role, 'user');
+    assert.equal(added.display_name, 'חדש');
+    await db.query('select public.admin_set_blocked($1, true)', [userA]);
+    assert.equal(await sessions(), 0);
+    await session();
+    await as(adminId);
+    await db.query('select public.admin_set_blocked($1, false)', [userA]);
+    await db.query(`select public.admin_reset_password($1, 'h2')`, [userA]);
+    assert.equal(await sessions(), 0);
+    const { rows } = await db.query('select password_hash, blocked_at from auth.users where id = $1', [userA]);
+    assert.deepEqual(rows[0], { password_hash: 'h2', blocked_at: null });
+  });
+
+  await test('admin cannot block themselves, and a blocked admin loses the role', async () => {
+    await setupAdmin();
+    await as(adminId);
+    await expectError('select public.admin_set_blocked($1, true)', [adminId], /cannot block yourself/);
+    await asAdmin();
+    await db.query('update auth.users set blocked_at = now() where id = $1', [adminId]);
+    await as(adminId);
+    await expectError('select * from public.admin_list_users()', [], /admin only/);
+  });
+
+  await test("admin cannot see or change other people's content", async () => {
+    await setupAdmin();
+    await as(userA);
+    const t = await db.query(`select id, version from public.task_save(null, '{"title":"פרטי"}', null, $1)`, [randomUUID()]);
+    await as(adminId);
+    for (const table of ['tasks', 'task_history']) {
+      assert.equal((await db.query(`select 1 from public.${table}`)).rowCount, 0, table);
+    }
+    const foreign = async (sql) => (await db.query(sql, [adminId])).rowCount;
+    assert.equal(await foreign('select 1 from public.profiles where id <> $1'), 0);
+    assert.equal(await foreign('select 1 from public.preferences where user_id <> $1'), 0);
+    assert.equal(await foreign('select 1 from public.categories where user_id <> $1'), 0);
+    await expectError('select public.task_delete($1, $2, $3)', [t.rows[0].id, t.rows[0].version, randomUUID()], /task not found/);
   });
 } catch (err) {
   failures++;

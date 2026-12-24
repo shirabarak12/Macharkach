@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 import { Trash2 } from 'lucide-react';
-import type { Category, Task } from '@/lib/database.types';
+import type { Category, Task } from '@/lib/types';
 import { cn } from '@/lib/cn';
 import { CategoryBadge } from '@/features/categories/category-badge';
 import { isOverdue, taskDateLabel } from '@shared/tasks';

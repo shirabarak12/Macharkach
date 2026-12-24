@@ -1,0 +1,39 @@
+import { ZodError } from 'zod';
+
+export class HttpError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+  ) {
+    super(code);
+  }
+}
+
+// PostgreSQL / application error codes that the client is allowed to see (architecture §8).
+const STATUS: Record<string, number> = {
+  MK400: 400,
+  MK404: 404,
+  MK409: 409,
+  MK422: 422,
+  '42501': 403,
+  P0002: 404,
+  '23505': 409,
+  '23514': 400,
+  '23502': 400,
+  '22001': 400,
+  '22003': 400,
+  '22007': 400,
+  '22008': 400,
+  '22023': 400,
+  '22P02': 400,
+};
+
+/** Only a status and a code leave the server, never database text. */
+export function toHttp(err: unknown): { status: number; code: string } {
+  if (err instanceof HttpError) return { status: err.status, code: err.code };
+  if (err instanceof ZodError) return { status: 400, code: 'invalid_input' };
+  const { code, statusCode } = err as { code?: unknown; statusCode?: unknown };
+  if (typeof code === 'string' && STATUS[code]) return { status: STATUS[code], code };
+  if (typeof statusCode === 'number' && statusCode >= 400 && statusCode < 500) return { status: statusCode, code: 'bad_request' };
+  return { status: 500, code: 'server_error' };
+}

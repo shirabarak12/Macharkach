@@ -502,7 +502,7 @@ begin
 end;
 $$;
 
--- Purges tasks deleted more than 30 days ago. To be scheduled (pg_cron) once a Supabase project exists.
+-- Purges tasks deleted more than 30 days ago. The server runs it once a day.
 create or replace function private.purge_deleted_tasks()
 returns integer
 language plpgsql

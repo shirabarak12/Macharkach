@@ -1,14 +1,17 @@
-import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { Session } from '@supabase/supabase-js';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { supabase } from '@/lib/supabase';
+import { api, SIGNED_OUT_EVENT } from '@/lib/api';
 import { clearLocalAppData } from '@/lib/consent';
+import type { SessionUser } from '@/lib/types';
+import { deviceTimeZone } from '@shared/dates';
+import type { SignInInput, SignUpInput } from '@shared/contracts';
 
+type Session = { user: SessionUser };
 type AuthState = {
   session: Session | null;
   loading: boolean;
-  /** True after the user opened a password-reset link (PASSWORD_RECOVERY). */
-  recovery: boolean;
+  signIn: (input: SignInInput) => Promise<void>;
+  signUp: (input: SignUpInput) => Promise<void>;
   signOut: () => Promise<{ serverError: unknown }>;
 };
 
@@ -18,60 +21,51 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
-  const [recovery, setRecovery] = useState(false);
   const lastUserId = useRef<string | null>(null);
+
+  const apply = useCallback(
+    (user: SessionUser | null) => {
+      // A different account (or none) must never see the previous account's cached data.
+      if (lastUserId.current !== (user?.id ?? null)) queryClient.clear();
+      lastUserId.current = user?.id ?? null;
+      setSession(user ? { user } : null);
+    },
+    [queryClient],
+  );
 
   useEffect(() => {
     let active = true;
-    const apply = (next: Session | null) => {
-      const nextId = next?.user.id ?? null;
-      // A different account (or none) must never see the previous account's cached data.
-      if (lastUserId.current !== nextId) queryClient.clear();
-      lastUserId.current = nextId;
-      setSession(next);
-    };
-
-    supabase.auth
-      .getSession()
-      .then(({ data }) => {
-        if (active) apply(data.session);
-      })
-      .catch(() => {
-        if (active) apply(null);
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-
-    const { data } = supabase.auth.onAuthStateChange((event, next) => {
-      if (event === 'PASSWORD_RECOVERY') setRecovery(true);
-      if (event === 'SIGNED_OUT') setRecovery(false);
-      apply(next);
-      setLoading(false);
-    });
+    api<{ user: SessionUser | null }>('GET', '/auth/me')
+      .then(({ user }) => active && apply(user))
+      .catch(() => active && apply(null))
+      .finally(() => active && setLoading(false));
+    const onSignedOut = () => apply(null);
+    window.addEventListener(SIGNED_OUT_EVENT, onSignedOut);
     return () => {
       active = false;
-      data.subscription.unsubscribe();
+      window.removeEventListener(SIGNED_OUT_EVENT, onSignedOut);
     };
-  }, [queryClient]);
+  }, [apply]);
 
   const value = useMemo<AuthState>(
     () => ({
       session,
       loading,
-      recovery,
+      signIn: async (input) => apply((await api<Session>('POST', '/auth/login', input)).user),
+      signUp: async (input) =>
+        apply((await api<Session>('POST', '/auth/signup', { ...input, timezone: deviceTimeZone() })).user),
       signOut: async () => {
-        // Revoke this session on the server, then clear everything cached on this device.
-        const { error } = await supabase.auth.signOut({ scope: 'local' });
-        queryClient.clear();
+        // End this session on the server, then clear everything cached in this browser.
+        const serverError = await api('POST', '/auth/logout').then(
+          () => null,
+          (err: unknown) => err,
+        );
         clearLocalAppData();
-        lastUserId.current = null;
-        setSession(null);
-        setRecovery(false);
-        return { serverError: error };
+        apply(null);
+        return { serverError };
       },
     }),
-    [session, loading, recovery, queryClient],
+    [session, loading, apply],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { supabase } from '@/lib/supabase';
+import { api } from '@/lib/api';
 import { queryKeys } from '@/lib/query-keys';
-import type { Database, Preferences, Profile } from '@/lib/database.types';
+import type { Preferences, Profile } from '@/lib/types';
 import { useAuth } from '@/app/auth-context';
 import { PRIVACY_VERSION, TERMS_VERSION } from '@shared/legal';
 import { deviceTimeZone } from '@shared/dates';
@@ -15,15 +15,7 @@ export function useProfile() {
   return useQuery({
     queryKey: queryKeys.profile(userId),
     enabled: Boolean(userId),
-    queryFn: async (): Promise<ProfileBundle> => {
-      const [p, pr] = await Promise.all([
-        supabase.from('profiles').select('*').eq('id', userId).single(),
-        supabase.from('preferences').select('*').eq('user_id', userId).single(),
-      ]);
-      if (p.error) throw p.error;
-      if (pr.error) throw pr.error;
-      return { profile: p.data, preferences: pr.data };
-    },
+    queryFn: () => api<ProfileBundle>('GET', '/profile'),
   });
 }
 
@@ -31,14 +23,7 @@ export function useAcceptTerms() {
   const qc = useQueryClient();
   const { session } = useAuth();
   return useMutation({
-    mutationFn: async () => {
-      const { error } = await supabase.rpc('accept_terms', {
-        p_terms_version: TERMS_VERSION,
-        p_privacy_version: PRIVACY_VERSION,
-        p_adult: true,
-      });
-      if (error) throw error;
-    },
+    mutationFn: () => api('POST', '/profile/accept-terms', { terms: TERMS_VERSION, privacy: PRIVACY_VERSION, adult: true }),
     onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.profile(session?.user.id ?? '') }),
   });
 }
@@ -49,21 +34,15 @@ export function useCompleteOnboarding() {
   const { session } = useAuth();
   const userId = session?.user.id ?? '';
   return useMutation({
-    mutationFn: async (input: OnboardingInput | null) => {
-      const prefUpdate: Database['public']['Tables']['preferences']['Update'] = { timezone: deviceTimeZone() };
-      if (input) {
-        prefUpdate.life_areas = input.lifeAreas;
-        prefUpdate.challenge = input.challenge;
-      }
-      const pr = await supabase.from('preferences').update(prefUpdate).eq('user_id', userId);
-      if (pr.error) throw pr.error;
-
+    mutationFn: (input: OnboardingInput | null) => {
       const name = input?.displayName.trim();
-      const p = await supabase
-        .from('profiles')
-        .update(name ? { display_name: name, onboarding_done: true } : { onboarding_done: true })
-        .eq('id', userId);
-      if (p.error) throw p.error;
+      return api('PATCH', '/profile', {
+        preferences: {
+          timezone: deviceTimeZone(),
+          ...(input && { life_areas: input.lifeAreas, challenge: input.challenge }),
+        },
+        profile: { onboarding_done: true, ...(name && { display_name: name }) },
+      });
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.profile(userId) }),
   });
@@ -74,14 +53,7 @@ export function useUpdateDisplayName() {
   const { session } = useAuth();
   const userId = session?.user.id ?? '';
   return useMutation({
-    mutationFn: async (displayName: string) => {
-      const name = displayName.trim();
-      const { error } = await supabase
-        .from('profiles')
-        .update({ display_name: name || null })
-        .eq('id', userId);
-      if (error) throw error;
-    },
+    mutationFn: (displayName: string) => api('PATCH', '/profile', { profile: { display_name: displayName.trim() || null } }),
     onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.profile(userId) }),
   });
 }

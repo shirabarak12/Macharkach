@@ -5,7 +5,7 @@ import { ConfirmDialog } from '@/components/ui/dialog';
 import { ErrorNotice, Loading } from '@/components/ui/status';
 import { useToast } from '@/components/ui/toast';
 import { BackToSettings } from '@/features/settings/back-link';
-import type { Category } from '@/lib/database.types';
+import type { Category } from '@/lib/types';
 import { cn } from '@/lib/cn';
 import { CATEGORY_COLORS } from '@shared/tasks';
 import { categoryErrorText, useCategories, useCategoryMutations } from './api';

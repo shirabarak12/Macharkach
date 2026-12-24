@@ -1,8 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { supabase } from '@/lib/supabase';
+import { api } from '@/lib/api';
 import { queryKeys } from '@/lib/query-keys';
 import { useAuth } from '@/app/auth-context';
-import type { Category } from '@/lib/database.types';
+import type { Category } from '@/lib/types';
 
 export function useCategories() {
   const { session } = useAuth();
@@ -10,16 +10,7 @@ export function useCategories() {
   return useQuery({
     queryKey: queryKeys.categories(userId),
     enabled: Boolean(userId),
-    queryFn: async (): Promise<Category[]> => {
-      const { data, error } = await supabase
-        .from('categories')
-        .select('*')
-        .is('archived_at', null)
-        .order('sort_order')
-        .order('created_at');
-      if (error) throw error;
-      return data;
-    },
+    queryFn: () => api<Category[]>('GET', '/categories'),
   });
 }
 
@@ -42,30 +33,15 @@ export function useCategoryMutations() {
     ]);
 
   const create = useMutation({
-    mutationFn: async (input: { name: string; color: string }) => {
-      const { error } = await supabase.from('categories').insert({ name: input.name.trim(), color: input.color });
-      if (error) throw error;
-    },
+    mutationFn: (input: { name: string; color: string }) => api('POST', '/categories', input),
     onSuccess: invalidate,
   });
   const update = useMutation({
-    mutationFn: async (input: { id: string; name: string; color: string }) => {
-      const { data, error } = await supabase
-        .from('categories')
-        .update({ name: input.name.trim(), color: input.color })
-        .eq('id', input.id)
-        .select('id');
-      if (error) throw error;
-      if (!data.length) throw { code: 'MK404' };
-    },
+    mutationFn: ({ id, ...input }: { id: string; name: string; color: string }) => api('PATCH', `/categories/${id}`, input),
     onSuccess: invalidate,
   });
   const remove = useMutation({
-    mutationFn: async (id: string) => {
-      const { data, error } = await supabase.rpc('category_delete', { p_id: id });
-      if (error) throw error;
-      return data;
-    },
+    mutationFn: async (id: string) => (await api<{ moved: number }>('DELETE', `/categories/${id}`)).moved,
     onSuccess: invalidate,
   });
   return { create, update, remove };
