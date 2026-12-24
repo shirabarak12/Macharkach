@@ -9,7 +9,7 @@ import { SelectField } from '@/components/ui/select';
 import { ErrorNotice, Loading } from '@/components/ui/status';
 import { useToast } from '@/components/ui/toast';
 import { useCategories } from '@/features/categories/api';
-import type { Task } from '@/lib/database.types';
+import type { Task } from '@/lib/types';
 import {
   LEVELS,
   TASK_ERROR_TEXT,

@@ -4,7 +4,7 @@ import { useProfile } from '@/features/profile/api';
 import { hasValidConsent } from '@/lib/consent';
 import { ErrorNotice, Loading } from '@/components/ui/status';
 
-// Route guards are UX only. Authorization is enforced by RLS in the database (architecture §5, §7).
+// Route guards are UX only. Authorization is enforced by the server and the database (architecture §5, §7).
 
 export function RequireSession() {
   const { session, loading } = useAuth();
@@ -34,5 +34,12 @@ export function RedirectIfSignedIn() {
   const { session, loading } = useAuth();
   if (loading) return <Loading />;
   if (session) return <Navigate to="/" replace />;
+  return <Outlet />;
+}
+
+/** S18 is offered to the administrator only; the database checks the role again on every action. */
+export function RequireAdmin() {
+  const { session } = useAuth();
+  if (session?.user.role !== 'admin') return <Navigate to="/" replace />;
   return <Outlet />;
 }

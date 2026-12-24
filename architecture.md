@@ -61,18 +61,19 @@ flowchart LR
   src/                 # מסכים (קיים)
   shared/              # כללים טהורים וחוזי Zod, משותפים למסכים ולשרת (קיים)
   server/
-    index.ts           # הפעלת Fastify
+    index.ts           # הפעלה: migrations, חשבונות הדגמה, Fastify, ניקוי יומי
+    app.ts             # אבטחה, שגיאות וקובצי האפליקציה
     db.ts              # חיבור, טרנזקציה עם זהות המשתמש
-    auth/  admin/  tasks/  calendar/  ai/  google/  groups/  events/
+    seed.ts            # חשבונות ונתוני הדגמה
+    routes/            # auth, data (פרופיל, משימות, קטגוריות, ניהול); בהמשך יומן, AI, Google וקבוצות
   db/
-    migrations/        # עובר מ-supabase/migrations
-    seed/              # חשבונות ונתוני הדגמה
-    tests/             # עובר מ-supabase/tests
+    migrations/
+    tests/
+  scripts/db/          # גיבוי ושחזור
+  docs/running.md      # מדריך הפעלה
   tests/e2e/
   .env.example         # שמות משתנים בלבד
 ```
-
-התיקיות `supabase/`, הקובץ `wrangler.jsonc` ו-`.env.development` יוסרו בשלב 1, יחד עם הקוד שמשתמש בהם.
 
 ## 5. מסכים ונתיבים
 
@@ -101,7 +102,7 @@ flowchart LR
 
 | טבלה | שדות עיקריים |
 |---|---|
-| auth.users | id, email ייחודי, password_hash, role user/admin, blocked_at, google_sub |
+| auth.users | id, email ייחודי, password_hash, role user/admin, blocked_at. ‏google_sub נוסף בשלב 10 |
 | private.sessions | token_hash, user_id, expires_at |
 | profiles | display_name, onboarding_done, adult_confirmed_at, terms_version, privacy_version |
 | preferences | timezone, address_form female/male/plural, theme light/dark/system, ai_enabled, morning_suggestion, reminder_enabled, life_areas, challenge |
@@ -138,7 +139,7 @@ flowchart LR
 - הודעת השגיאה אחידה ואינה מגלה אם החשבון קיים. ניסיונות חוזרים מוגבלים.
 - **זהות מול מסד הנתונים:** כל בקשה רצה בטרנזקציה עם תפקיד מוגבל, והשרת מגדיר בה את מזהה המשתמש. הפונקציה `auth.uid()` קוראת אותו. כך כללי ה-RLS והפונקציות הקיימים ממשיכים לעבוד. בדיקות מסד הנתונים כבר רצות כך על PostgreSQL רגיל.
 - השרת לעולם אינו מתחבר כבעל המסד לצורך בקשה של משתמש. מזהה משתמש שמגיע מהדפדפן אינו מקור סמכות.
-- כל פעולת שינוי דורשת בקשה מאותה כתובת (בדיקת `Origin`).
+- כל פעולת שינוי דורשת בקשה מאותה כתובת (בדיקת `Origin`), והשרת עונה רק לשם `localhost` (בדיקת `Host`).
 
 | מידע | קריאה | כתיבה |
 |---|---|---|
@@ -150,7 +151,7 @@ flowchart LR
 
 למנהל אין כלל RLS שנותן גישה לתוכן. פעולות הניהול רצות בפונקציות נפרדות שבודקות את התפקיד. חסימה ואיפוס סיסמה מוחקים את כל ה-sessions של המשתמש.
 
-חשבונות ההדגמה נוצרים בפקודת seed. הסיסמאות שלהם נקבעות ב-`.env` המקומי, ולא נשמרות ב-Git.
+חשבונות ההדגמה נוצרים בהפעלה הראשונה. הסיסמאות נוצרות אקראית ונכתבות ל-`local/demo-accounts.txt`, או נקבעות מראש ב-`.env`. שני הקבצים אינם ב-Git.
 
 ## 8. API
 
@@ -218,13 +219,12 @@ flowchart LR
 
 ## 14. הרצה והגדרות
 
-הפעלה: Docker Desktop פתוח, ואז `docker compose up`. האפליקציה בכתובת `http://localhost:3000`. השרת מריץ migrations לבד בהפעלה.
+הפעלה: Docker Desktop פתוח, ואז `docker compose up -d --build --wait`. המדריך המלא ב-`docs/running.md`. האפליקציה בכתובת `http://localhost:3000`. השרת מריץ migrations לבד בהפעלה.
 
 | משתנה | שימוש |
 |---|---|
-| DATABASE_URL, POSTGRES_PASSWORD | מסד הנתונים |
-| APP_ORIGIN | כתובת האפליקציה |
-| DEMO_PASSWORD, ADMIN_PASSWORD | חשבונות ההדגמה |
+| DATABASE_URL, POSTGRES_PASSWORD | מסד הנתונים. יש ערך מקומי קבוע, כי המסד אינו נגיש מחוץ ל-Docker |
+| DEMO_PASSWORD, ADMIN_PASSWORD | חשבונות ההדגמה, לא חובה |
 | OPENAI_API_KEY, OPENAI_MODEL, AI_MONTHLY_BUDGET_USD | AI |
 | GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, TOKEN_ENCRYPTION_KEY | Google |
 
@@ -246,7 +246,7 @@ flowchart LR
 
 בדיקות ההרשאות רצות בזהות של משתמשים שונים, ולא כבעל המסד. AI ו-Google מדומים בבדיקות האוטומטיות, ונבדקים ידנית מול השירות האמיתי.
 
-## 16. מעבר מ-Supabase (שלב 1)
+## 16. מעבר מ-Supabase (נעשה בשלב 1)
 
 | נשאר | משתנה | יורד |
 |---|---|---|

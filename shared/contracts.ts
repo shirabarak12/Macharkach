@@ -23,12 +23,6 @@ export const signUpSchema = z
   .object({ email: emailSchema, password: passwordSchema })
   .and(consentSchema);
 
-export const resetRequestSchema = z.object({ email: emailSchema });
-
-export const newPasswordSchema = z
-  .object({ password: passwordSchema, confirm: z.string() })
-  .refine((v) => v.password === v.confirm, { message: 'הסיסמאות אינן זהות', path: ['confirm'] });
-
 export const LIFE_AREAS = [
   { id: 'study', label: 'לימודים' },
   { id: 'work', label: 'עבודה' },
@@ -55,6 +49,10 @@ export const displayNameSchema = z
   .string()
   .trim()
   .max(60, 'השם ארוך מדי (עד 60 תווים)');
+
+/** The administrator adds a user (S18). */
+export const newUserSchema = z.object({ name: displayNameSchema, email: emailSchema, password: passwordSchema });
+export type NewUserInput = z.infer<typeof newUserSchema>;
 
 export const onboardingSchema = z.object({
   displayName: displayNameSchema,

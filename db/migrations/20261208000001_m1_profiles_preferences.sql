@@ -1,6 +1,6 @@
 -- M1: profiles, preferences, inspiration messages.
 -- Sources: architecture.md §6, §7; PRD FR01, FR13.
--- Runs on an empty Supabase database. Every exposed table has RLS with separate policies.
+-- Runs on an empty database. Every exposed table has RLS with separate policies.
 
 -- ---------------------------------------------------------------------------
 -- Helpers

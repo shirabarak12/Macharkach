@@ -5,5 +5,6 @@ export const queryKeys = {
   categories: (userId: string) => ['user', userId, 'categories'] as const,
   tasks: (userId: string) => ['user', userId, 'tasks'] as const,
   taskList: (userId: string, filters: object) => ['user', userId, 'tasks', 'list', filters] as const,
+  managedUsers: (userId: string) => ['user', userId, 'managed-users'] as const,
   task: (userId: string, id: string) => ['user', userId, 'tasks', 'one', id] as const,
 };

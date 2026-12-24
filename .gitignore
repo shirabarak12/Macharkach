@@ -5,10 +5,9 @@ dev-dist
 .env
 .env.*
 !.env.example
-!.env.development
+local
 coverage
 test-results
 playwright-report
-supabase/.temp
 .DS_Store
 *.tsbuildinfo

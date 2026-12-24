@@ -1,9 +1,9 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { supabase } from '@/lib/supabase';
+import { api, ApiError } from '@/lib/api';
 import { queryKeys } from '@/lib/query-keys';
 import { newOperationId } from '@/lib/operation-id';
 import { useAuth } from '@/app/auth-context';
-import type { Json, Task } from '@/lib/database.types';
+import type { Task } from '@/lib/types';
 import type { DateFilter, TaskFields } from '@shared/tasks';
 
 export const PAGE_SIZE = 20;
@@ -24,21 +24,17 @@ export function useTaskList(filters: TaskFilters) {
     queryKey: queryKeys.taskList(userId, filters),
     enabled: Boolean(userId),
     initialPageParam: null as { created: string; id: string } | null,
-    queryFn: async ({ pageParam }): Promise<Task[]> => {
-      const { data, error } = await supabase.rpc('search_tasks', {
-        p_query: filters.query.trim() || null,
-        p_category: filters.categoryId,
-        p_status: filters.status,
-        p_date: filters.date,
-        p_today: filters.today,
-        p_deleted: filters.deleted,
-        p_cursor_created: pageParam?.created ?? null,
-        p_cursor_id: pageParam?.id ?? null,
-        p_limit: PAGE_SIZE,
-      });
-      if (error) throw error;
-      return data;
-    },
+    queryFn: ({ pageParam }) =>
+      api<Task[]>('POST', '/tasks/search', {
+        query: filters.query.trim() || null,
+        category: filters.categoryId,
+        status: filters.status,
+        date: filters.date,
+        today: filters.today,
+        deleted: filters.deleted,
+        cursor: pageParam,
+        limit: PAGE_SIZE,
+      }),
     getNextPageParam: (last) => {
       const tail = last.at(-1);
       return last.length === PAGE_SIZE && tail ? { created: tail.created_at, id: tail.id } : null;
@@ -52,15 +48,15 @@ export function useTask(id: string | undefined) {
   return useQuery({
     queryKey: queryKeys.task(userId, id ?? ''),
     enabled: Boolean(userId && id),
-    queryFn: async (): Promise<Task | null> => {
-      const { data, error } = await supabase.from('tasks').select('*').eq('id', id ?? '').is('deleted_at', null).maybeSingle();
-      if (error) throw error;
-      return data;
-    },
+    queryFn: () =>
+      api<Task>('GET', `/tasks/${encodeURIComponent(id ?? '')}`).catch((err: unknown) => {
+        if (err instanceof ApiError && err.status === 404) return null;
+        throw err;
+      }),
   });
 }
 
-/** All task writes go through the RPCs with expected version + operation id. */
+/** All task writes go through SQL functions with expected version + operation id. */
 export function useTaskMutations() {
   const qc = useQueryClient();
   const { session } = useAuth();
@@ -68,49 +64,22 @@ export function useTaskMutations() {
   const invalidate = () => qc.invalidateQueries({ queryKey: queryKeys.tasks(userId) });
 
   const save = useMutation({
-    mutationFn: async (input: { id: string | null; fields: TaskFields; expectedVersion: number | null }) => {
-      const { data, error } = await supabase.rpc('task_save', {
-        p_id: input.id,
-        p_fields: input.fields as unknown as Json,
-        p_expected_version: input.expectedVersion,
-        p_operation_id: newOperationId(),
-      });
-      if (error) throw error;
-      return data;
-    },
+    mutationFn: (input: { id: string | null; fields: TaskFields; expectedVersion: number | null }) =>
+      api<Task>('POST', '/tasks/save', { ...input, operationId: newOperationId() }),
     onSuccess: invalidate,
   });
   const complete = useMutation({
-    mutationFn: async (input: { task: Task; completed: boolean }) => {
-      const { data, error } = await supabase.rpc('task_complete', {
-        p_id: input.task.id,
-        p_completed: input.completed,
-        p_expected_version: input.task.version,
-        p_operation_id: newOperationId(),
-      });
-      if (error) throw error;
-      return data;
-    },
+    mutationFn: ({ task, completed }: { task: Task; completed: boolean }) =>
+      api<Task>('POST', `/tasks/${task.id}/complete`, { completed, expectedVersion: task.version, operationId: newOperationId() }),
     onSettled: invalidate,
   });
   const remove = useMutation({
-    mutationFn: async (task: Task) => {
-      const { data, error } = await supabase.rpc('task_delete', {
-        p_id: task.id,
-        p_expected_version: task.version,
-        p_operation_id: newOperationId(),
-      });
-      if (error) throw error;
-      return data;
-    },
+    mutationFn: (task: Task) =>
+      api<Task>('POST', `/tasks/${task.id}/delete`, { expectedVersion: task.version, operationId: newOperationId() }),
     onSettled: invalidate,
   });
   const restore = useMutation({
-    mutationFn: async (id: string) => {
-      const { data, error } = await supabase.rpc('task_restore', { p_id: id, p_operation_id: newOperationId() });
-      if (error) throw error;
-      return data;
-    },
+    mutationFn: (id: string) => api<Task>('POST', `/tasks/${id}/restore`, { operationId: newOperationId() }),
     onSettled: invalidate,
   });
   return { save, complete, remove, restore };

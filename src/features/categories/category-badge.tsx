@@ -1,4 +1,4 @@
-import type { Category } from '@/lib/database.types';
+import type { Category } from '@/lib/types';
 import { cn } from '@/lib/cn';
 
 const BG: Record<string, string> = {

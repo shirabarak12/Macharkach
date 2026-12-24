@@ -1,5 +1,5 @@
 import { useToast } from '@/components/ui/toast';
-import type { Task } from '@/lib/database.types';
+import type { Task } from '@/lib/types';
 import { TASK_ERROR_TEXT, classifyTaskError } from '@shared/tasks';
 import { useTaskMutations } from './api';
 

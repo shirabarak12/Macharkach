@@ -5,7 +5,7 @@ import { useAuth } from '@/app/auth-context';
 import { InfoNotice } from '@/components/ui/status';
 import { PRIVACY_VERSION, TERMS_VERSION } from '@shared/legal';
 
-// DRAFT legal text for the closed beta. Must be reviewed and approved before real users (PRD 5.3 [פתוח]).
+// DRAFT legal text for the demo system. Real users would need reviewed terms (PRD 5.3).
 
 function LegalLayout({ title, version, children }: { title: string; version: string; children: ReactNode }) {
   const { session } = useAuth();
@@ -23,7 +23,7 @@ function LegalLayout({ title, version, children }: { title: string; version: str
         <p className="m-0 text-sm text-secondary">
           גרסה <bdi>{version}</bdi>
         </p>
-        <InfoNotice>זוהי טיוטה לתקופת הבטא. הנוסח הסופי ייקבע לפני פתיחה למשתמשים.</InfoNotice>
+        <InfoNotice>זו טיוטה עבור מערכת הדגמה. פתיחה למשתמשים אמיתיים תדרוש נוסח שנבדק.</InfoNotice>
         <div className="grid gap-s4 [&_h2]:text-card [&_p]:m-0 [&_ul]:m-0 [&_ul]:ps-s5">{children}</div>
       </article>
     </main>
@@ -35,7 +35,7 @@ export function TermsPage() {
     <LegalLayout title="תנאי שימוש" version={TERMS_VERSION}>
       <section>
         <h2>על השירות</h2>
-        <p>מחרכך היא אפליקציה לניהול משימות וזמן, בשלב בטא, כחלק מפרויקט גמר. השירות ניתן ללא תשלום וכפי שהוא.</p>
+        <p>מחרכך היא מערכת הדגמה לניהול משימות וזמן, שנבנתה כפרויקט גמר. היא פועלת על מחשב אחד, אינה מיועדת לציבור, וניתנת ללא תשלום וכפי שהיא.</p>
       </section>
       <section>
         <h2>מי יכול להשתמש</h2>
@@ -57,7 +57,7 @@ export function TermsPage() {
       </section>
       <section>
         <h2>זמינות</h2>
-        <p>בשלב הבטא ייתכנו תקלות, שינויים והפסקות שירות. כדאי לא לשמור במחרכך מידע שאין לו עותק נוסף.</p>
+        <p>המערכת זמינה רק כשהמחשב ו-Docker פועלים, וייתכנו בה תקלות. כדאי להשתמש בנתונים לדוגמה בלבד.</p>
       </section>
     </LegalLayout>
   );
@@ -76,7 +76,7 @@ export function PrivacyPage() {
       </section>
       <section>
         <h2>איך המידע מוגן</h2>
-        <p>המידע נשמר בשרת מאובטח, והגישה אליו מוגבלת כך שכל משתמש רואה רק את המידע שלו ואת מה ששותף איתו.</p>
+        <p>המידע נשמר במחשב שעליו המערכת פועלת, ולא בענן. כל משתמש רואה רק את המידע שלו ואת מה ששותף איתו. מנהל המערכת רואה מייל, שם וסטטוס של החשבונות, ואינו רואה משימות או תוכן אישי. סיסמאות נשמרות מוצפנות באופן שאי אפשר לקרוא אותן.</p>
       </section>
       <section>
         <h2>AI</h2>
@@ -87,11 +87,11 @@ export function PrivacyPage() {
       </section>
       <section>
         <h2>הזכויות שלך</h2>
-        <p>ייצוא המידע שלך, מחיקת היסטוריית ה-AI ומחיקת חשבון יהיו זמינים בהגדרות לפני פתיחת הבטא.</p>
+        <p>ייצוא מידע ומחיקת חשבון עדיין אינם זמינים. אפשר לבקש ממנהל המערכת לחסום חשבון.</p>
       </section>
       <section>
         <h2>מה עוד פתוח</h2>
-        <p>תקופות שמירת מידע, גיבויים ומחיקה אצל ספקים חיצוניים ייקבעו ויפורסמו כאן לפני פתיחת הבטא.</p>
+        <p>תקופות שמירת מידע ומחיקה אצל ספקים חיצוניים ייקבעו לפני פתיחה למשתמשים אמיתיים.</p>
       </section>
     </LegalLayout>
   );
