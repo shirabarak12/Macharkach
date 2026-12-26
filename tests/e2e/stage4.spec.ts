@@ -234,13 +234,36 @@ test('stage 4 – a task without a time is dragged in, and the past refuses', as
   await expect(page.getByText('אפשר לבחור תאריך מהיום והלאה')).toBeVisible();
 });
 
+test('stage 4 – events saved from the calendar show on home, also those of the coming days', async ({ page, data }) => {
+  await page.clock.install({ time: new Date(zonedToUtcIso(today(), '15:20', TZ)) });
+  await signInHome(page, await data.addUser());
+  const add = async (name: string, change?: () => Promise<void>) => {
+    await page.goto('/calendar/new');
+    await main(page).getByLabel('שם האירוע').fill(name);
+    await change?.();
+    await save(page);
+    await expect(page).toHaveURL(/\/calendar$/);
+  };
+  await page.goto('/calendar/new');
+  await expect(main(page).getByLabel('שעת התחלה')).toHaveValue('16:00'); // the next hour, not one that passed
+  await add('פגישה היום');
+  await add('ארוחת צהריים', () => main(page).getByLabel('שעת התחלה').fill('13:00'));
+  await add('טיול', () => main(page).getByLabel('תאריך התחלה').fill(addDays(today(), 3)));
+  await add('הופעה', () => main(page).getByLabel('תאריך התחלה').fill(addDays(today(), 1)));
+  await nav(page).getByRole('link', { name: 'בית' }).click();
+  await expect(page.getByTestId('upcoming').getByRole('listitem')).toContainText([/היום.*16:00.*פגישה היום/, /מחר.*הופעה/, /טיול/]);
+  await expect(page.getByRole('link', { name: 'אירוע אחד מהיום כבר הסתיים' })).toBeVisible();
+  await fits(page);
+  await shot(page, 'home');
+  await accessible(page);
+});
+
 test('stage 4 – home shows what comes next', async ({ page, data }) => {
   await page.clock.install({ time: new Date(`${addDays(today(), 0)}T08:00:00Z`) });
   const user = await data.addUser();
   await data.addTask(user, { title: 'שיחת ערב', scheduled_start: zonedToUtcIso(today(), '23:40', TZ) });
   await signInHome(page, user);
   await expect(page.getByTestId('upcoming')).toContainText('23:40');
-  await shot(page, 'home');
   await page.getByTestId('upcoming').getByRole('link', { name: 'שיחת ערב' }).click();
   await main(page).getByRole('link', { name: 'חזרה למסך הבית' }).click();
   await expect(page.getByRole('heading', { name: 'הלו״ז הקרוב' })).toBeVisible();

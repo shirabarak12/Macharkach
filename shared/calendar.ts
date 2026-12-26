@@ -147,14 +147,24 @@ export function conflicts(items: CalendarItem[]): Array<[CalendarItem, CalendarI
   return sorted.flatMap((a, i) => overlapping(a, sorted.slice(i + 1)).map((b): [CalendarItem, CalendarItem] => [a, b]));
 }
 
-/** What comes next on a day (FR04): what is going on now or later, and the whole-day events. */
+/** The day an item is shown under: one that began earlier and still goes on belongs to today. */
+export const shownDay = (i: CalendarItem, today: string) => (i.start.slice(0, 10) < today ? today : i.start.slice(0, 10));
+
+/** What comes next (FR04), day by day: what is going on now or later, and the whole-day events. */
 export function upcoming(items: CalendarItem[], now: string, limit: number): CalendarItem[] {
-  const day = now.slice(0, 10);
+  const today = now.slice(0, 10);
   return items
-    .filter((i) => !i.done && (i.allDay ? i.kind === 'event' && i.start <= day && i.end > day : i.end > now && i.start.slice(0, 10) <= day))
-    .sort((a, b) => Number(b.allDay) - Number(a.allDay) || a.start.localeCompare(b.start))
+    .filter((i) => !i.done && (i.allDay ? i.kind === 'event' && i.end > today : i.end > now))
+    .sort((a, b) => shownDay(a, today).localeCompare(shownDay(b, today)) || Number(b.allDay) - Number(a.allDay) || a.start.localeCompare(b.start))
     .slice(0, limit);
 }
+
+/** Events of today that are already over. */
+export const endedToday = (items: CalendarItem[], now: string) =>
+  items.filter((i) => i.kind === 'event' && !i.allDay && i.end <= now && i.end > now.slice(0, 10));
+
+/** The first full hour from now, for a new event today. */
+export const nextHour = (now: string) => addMinutes(`${now.slice(0, 13)}:00`, 60);
 
 // ---- Moving ----
 /** A task placed on another day or hour. "Must be done by" stays (FR02). */

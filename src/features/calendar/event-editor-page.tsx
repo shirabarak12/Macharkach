@@ -19,12 +19,13 @@ import {
   eventToForm,
   minutesBetween,
   newEventForm,
+  nextHour,
   type CalendarItem,
   type EventForm,
   type EventRow,
 } from '@shared/calendar';
 import { PAST_DATE_TEXT, TASK_ERROR_TEXT, classifyTaskError, type TaskErrorKind } from '@shared/tasks';
-import { addDays, isValidDay, isValidTime } from '@shared/zoned';
+import { addDays, isValidDay, isValidTime, utcToZoned } from '@shared/zoned';
 import { useEvent, useEventMutations } from './api';
 import { useBack } from './links';
 import { TimeWarnings } from './time-warnings';
@@ -96,7 +97,13 @@ function EventEditor({ event }: { event: EventRow | null }) {
     if (event) return eventToForm(event, tz);
     const day = params.get('day') ?? '';
     const time = params.get('time') ?? '';
-    return { ...newEventForm(isValidDay(day) && day >= today ? day : today, isValidTime(time) ? time : null), allDay: params.has('allDay') };
+    const chosen = isValidDay(day) && day >= today ? day : today;
+    if (chosen === today && !isValidTime(time) && !params.has('allDay')) {
+      const clock = utcToZoned(new Date().toISOString(), tz);
+      const soon = nextHour(`${clock.day}T${clock.time}`);
+      return newEventForm(soon.slice(0, 10), soon.slice(11));
+    }
+    return { ...newEventForm(chosen, isValidTime(time) ? time : null), allDay: params.has('allDay') };
   });
   const form = useForm<EventForm>({ resolver: zodResolver(eventFormSchema), defaultValues: initial });
   const { errors, isSubmitting, isDirty } = form.formState;

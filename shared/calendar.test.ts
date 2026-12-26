@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  addMinutes, availabilitySchema, calendarItems, conflicts, eventFormSchema, eventFormToFields, eventItem, eventToForm, freeWindows, moveEvent, moveTask, newEventForm,
+  addMinutes, availabilitySchema, calendarItems, conflicts, endedToday, eventFormSchema, eventFormToFields, eventItem, eventToForm, freeWindows, moveEvent, moveTask, newEventForm, nextHour,
   taskItem, timeWarnings, upcoming, type AvailabilityRow, type CalendarItem, type EventRow,
 } from './calendar';
 import { emptyTaskForm, formToFields, type TaskRow } from './tasks';
@@ -86,12 +86,15 @@ describe('warnings', () => {
   });
 });
 
-it('what comes next: whole-day events first, then by hour, without what ended or was done', () => {
+it('what comes next: by day, whole-day events first, then by hour, without what ended or was done', () => {
   const items = [
     item('late', '2027-01-05T18:00', '2027-01-05T19:00'), item('now', '2027-01-05T09:30', '2027-01-05T10:30'), item('over', '2027-01-05T08:00', '2027-01-05T09:00'),
-    item('holiday', '2027-01-04', '2027-01-06'), item('day task', '2027-01-05', '2027-01-06', { kind: 'task' }), item('tomorrow', '2027-01-06T08:00', '2027-01-06T09:00'),
+    item('holiday', '2027-01-04', '2027-01-06'), item('day task', '2027-01-05', '2027-01-06', { kind: 'task' }), item('tomorrow', '2027-01-06T08:00', '2027-01-06T09:00'), item('trip', '2027-01-06', '2027-01-07'),
   ];
-  expect(upcoming(items, '2027-01-05T10:00', 3).map((i) => i.key)).toEqual(['holiday', 'now', 'late']);
+  expect(upcoming(items, '2027-01-05T10:00', 5).map((i) => i.key)).toEqual(['holiday', 'now', 'late', 'trip', 'tomorrow']);
+  expect(upcoming(items, '2027-01-05T10:00', 2)).toHaveLength(2);
+  expect(endedToday(items, '2027-01-05T10:00').map((i) => i.key)).toEqual(['over']);
+  expect([nextHour('2027-01-05T15:52'), nextHour('2027-01-05T23:10')]).toEqual(['2027-01-05T16:00', '2027-01-06T00:00']);
 });
 
 it('the event form explains what is wrong', () => {
