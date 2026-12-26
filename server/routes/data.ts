@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { addressFormSchema, displayNameSchema, newUserSchema, passwordSchema, themeSchema } from '../../shared/contracts';
+import { ruleSchema, templateSchema } from '../../shared/recurrence';
 import { asUser, type Db, type Tx } from '../db';
 import { HttpError } from '../errors';
 import { hashPassword } from '../password';
@@ -39,6 +40,19 @@ const saveBody = z.strictObject({
 });
 const completeBody = z.strictObject({ completed: z.boolean(), expectedVersion: versionField, operationId: z.uuid() });
 const deleteBody = z.strictObject({ expectedVersion: versionField, operationId: z.uuid() });
+/** What the list and the task screen show besides the task's own columns. */
+const TASK_EXTRAS = `
+  (select count(*) from public.tasks s where s.parent_id = t.id and s.deleted_at is null) as subtasks_total,
+  (select count(*) from public.tasks s where s.parent_id = t.id and s.deleted_at is null and s.status = 'completed') as subtasks_done,
+  exists (select 1 from public.recurrence_rules r where r.id = t.recurrence_id and r.stopped_at is null) as recurring`;
+const recurrenceBody = z.strictObject({ rule: ruleSchema, template: templateSchema, operationId: z.uuid() });
+const recurringBody = recurrenceBody.extend({ id: z.uuid().nullable(), expectedVersion: versionField.nullable() });
+const futureBody = recurrenceBody.extend({ expectedVersion: versionField, ruleVersion: versionField });
+const stopBody = z.strictObject({
+  deleteThis: z.boolean(),
+  ruleVersion: versionField,
+  save: z.strictObject({ fields: z.record(z.string(), z.unknown()), expectedVersion: versionField, operationId: z.uuid() }).nullable(),
+});
 const restoreBody = z.strictObject({ operationId: z.uuid() });
 
 /** Column names come from the strict schemas above, values are always parameters. */
@@ -118,28 +132,21 @@ export function dataRoutes(app: FastifyInstance, pool: Db) {
   // ---- Tasks: writes only through the SQL functions (expected version + operation id) ----
   app.post('/api/tasks/search', (req) => {
     const b = searchBody.parse(req.body);
-    return run(
-      req,
-      async (tx) =>
-        (
-          await tx.query('select * from public.search_tasks($1, $2, $3, $4, $5, $6, $7, $8, $9)', [
-            b.query,
-            b.category,
-            b.status,
-            b.date,
-            b.today,
-            b.deleted,
-            b.cursor?.created ?? null,
-            b.cursor?.id ?? null,
-            b.limit,
-          ])
-        ).rows,
-    );
+    return run(req, async (tx) => {
+      await tx.query('select public.recurrence_catch_up()');
+      const { rows } = await tx.query(
+        `select t.*, ${TASK_EXTRAS}
+         from public.search_tasks($1, $2, $3, $4, $5, $6, $7, $8, $9) t
+         order by t.created_at desc, t.id desc`,
+        [b.query, b.category, b.status, b.date, b.today, b.deleted, b.cursor?.created ?? null, b.cursor?.id ?? null, b.limit],
+      );
+      return rows;
+    });
   });
   app.get('/api/tasks/:id', (req) => {
     const id = idParams.safeParse(req.params);
     if (!id.success) throw new HttpError(404, 'MK404');
-    return run(req, (tx) => first(tx, 'select * from public.tasks where id = $1 and deleted_at is null', [id.data.id]));
+    return run(req, (tx) => first(tx, `select t.*, ${TASK_EXTRAS} from public.tasks t where t.id = $1 and t.deleted_at is null`, [id.data.id]));
   });
   app.post('/api/tasks/save', (req) => {
     const b = saveBody.parse(req.body);
@@ -147,6 +154,49 @@ export function dataRoutes(app: FastifyInstance, pool: Db) {
       first(tx, 'select * from public.task_save($1, $2, $3, $4)', [b.id, JSON.stringify(b.fields), b.expectedVersion, b.operationId]),
     );
   });
+  app.get('/api/tasks/:id/subtasks', (req) => {
+    const { id } = idParams.parse(req.params);
+    return run(
+      req,
+      async (tx) => (await tx.query('select * from public.tasks where parent_id = $1 and deleted_at is null order by created_at, id', [id])).rows,
+    );
+  });
+
+  // ---- Recurring tasks ----
+  app.get('/api/tasks/:id/recurrence', (req) => {
+    const { id } = idParams.parse(req.params);
+    return run(req, async (tx) => ({ rule: (await first(tx, 'select public.task_recurrence($1) as rule', [id])).rule }));
+  });
+  app.post('/api/tasks/recurring', (req) => {
+    const b = recurringBody.parse(req.body);
+    return run(req, (tx) =>
+      first(tx, 'select * from public.recurrence_create($1, $2, $3, $4, $5)', [
+        b.id, JSON.stringify(b.rule), JSON.stringify(b.template), b.expectedVersion, b.operationId,
+      ]),
+    );
+  });
+  app.post('/api/tasks/:id/recurrence/future', (req) => {
+    const { id } = idParams.parse(req.params);
+    const b = futureBody.parse(req.body);
+    return run(req, (tx) =>
+      first(tx, 'select * from public.recurrence_change_future($1, $2, $3, $4, $5, $6)', [
+        id, JSON.stringify(b.rule), JSON.stringify(b.template), b.expectedVersion, b.ruleVersion, b.operationId,
+      ]),
+    );
+  });
+  // The changes on the screen and the end of the series are saved together or not at all.
+  app.post('/api/tasks/:id/recurrence/stop', (req) => {
+    const { id } = idParams.parse(req.params);
+    const b = stopBody.parse(req.body);
+    return run(req, async (tx) => {
+      if (b.save) {
+        await first(tx, 'select * from public.task_save($1, $2, $3, $4)', [id, JSON.stringify(b.save.fields), b.save.expectedVersion, b.save.operationId]);
+      }
+      await tx.query('select public.recurrence_stop($1, $2, $3)', [id, b.deleteThis, b.ruleVersion]);
+      return { ok: true };
+    });
+  });
+
   app.post('/api/tasks/:id/complete', (req) => {
     const { id } = idParams.parse(req.params);
     const b = completeBody.parse(req.body);

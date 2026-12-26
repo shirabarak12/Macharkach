@@ -512,6 +512,225 @@ try {
     await db.query(`insert into auth.users (id, email, role, password_hash) values ($1, 'admin@example.test', 'admin', 'h')`, [adminId]);
   };
 
+  // ------------------------------------------------------------------ Stage 3: subtasks and recurrence
+  const today = async (plus = 0) =>
+    (await db.query(`select ((now() at time zone 'Asia/Jerusalem')::date + $1::int)::text as d`, [plus])).rows[0].d;
+  const rule = (start, r = {}) => ({ frequency: 'daily', interval: 1, weekdays: null, until: null, count: null, ...r, start });
+  const template = (t = {}) => ({
+    title: 'ספורט', description: null, category_id: null, urgency: null, duration_minutes: null, time: null,
+    due_offset: null, due_time: null, status: 'not_started', subtasks: [], ...t,
+  });
+  const repeat = async (r, t = {}, id = null, version = null, opId = op()) =>
+    (await db.query('select * from public.recurrence_create($1, $2, $3, $4, $5)', [id, JSON.stringify(r), JSON.stringify(template(t)), version, opId])).rows[0];
+  const future = async (task, r, t = {}, rv = 1, opId = op()) =>
+    (await db.query('select * from public.recurrence_change_future($1, $2, $3, $4, $5, $6)', [task.id, JSON.stringify(r), JSON.stringify(template(t)), task.version, rv, opId])).rows[0];
+  const complete = async (t) =>
+    (await db.query('select * from public.task_complete($1, true, $2, $3)', [t.id, t.version, op()])).rows[0];
+  /** The occurrences that exist, in order, with their local day and hour. */
+  const occurrences = async () =>
+    (await db.query(`select id, title, status, version, deleted_at, occurrence_key::text as key, recurrence_id,
+        coalesce(scheduled_date::text, to_char(scheduled_start at time zone 'Asia/Jerusalem', 'YYYY-MM-DD HH24:MI')) as at
+      from public.tasks where recurrence_id is not null order by occurrence_key`)).rows;
+  const days = async (r, to) =>
+    (await db.query(
+      `select day::text from private.rule_days(jsonb_populate_record(null::public.recurrence_rules, $1), $2)`,
+      [JSON.stringify({ repeat_interval: 1, ...r }), to])).rows.map((x) => x.day);
+  const subtasks = async (id) =>
+    (await db.query('select * from public.tasks where parent_id = $1 and deleted_at is null order by created_at, id', [id])).rows;
+
+  await test('the 31st moves to the last day of a short month and comes back', async () => {
+    assert.deepEqual(await days({ frequency: 'monthly', start_date: '2027-01-31', month_day: 31 }, '2027-05-31'),
+      ['2027-01-31', '2027-02-28', '2027-03-31', '2027-04-30', '2027-05-31']);
+    assert.deepEqual(await days({ frequency: 'monthly', start_date: '2028-01-30', month_day: 30 }, '2028-03-30'), ['2028-01-30', '2028-02-29', '2028-03-30']);
+    assert.deepEqual(await days({ frequency: 'monthly', start_date: '2027-11-30', month_day: 30, repeat_interval: 3 }, '2028-03-01'), ['2027-11-30', '2028-02-29']);
+  });
+
+  await test('daily and weekly days, intervals and an end date', async () => {
+    assert.deepEqual(await days({ frequency: 'daily', start_date: '2027-01-01', repeat_interval: 3, until_date: '2027-01-08' }, '2027-02-01'),
+      ['2027-01-01', '2027-01-04', '2027-01-07']);
+    assert.deepEqual(await days({ frequency: 'weekly', start_date: '2027-01-04', repeat_interval: 2, weekdays: [0, 2] }, '2027-01-31'),
+      ['2027-01-05', '2027-01-17', '2027-01-19', '2027-01-31']);
+  });
+
+  await test('the local hour stays the same when summer time starts and ends', async () => {
+    await setupUsers();
+    await asAdmin();
+    for (const [start, hours] of [['2027-03-25', [7, 6]], ['2027-10-30', [6, 7]]]) {
+      await db.query(`with r as materialized (select x as r from private.insert_rule($1, $2, $3, 'Asia/Jerusalem', null) x)
+        select private.create_occurrence(r.r, $4::date + k) from r, generate_series(0, 1) k`,
+        [userA, JSON.stringify(rule(start)), JSON.stringify(template({ time: '09:00', duration_minutes: 60 })), start]);
+      const made = await db.query(`select extract(hour from scheduled_start at time zone 'UTC')::int as utc,
+          to_char(scheduled_start at time zone 'Asia/Jerusalem', 'HH24:MI') as at from public.tasks where occurrence_key >= $1::date and occurrence_key <= $1::date + 1 order by occurrence_key`, [start]);
+      assert.deepEqual(made.rows.map((x) => x.at), ['09:00', '09:00']);
+      assert.deepEqual(made.rows.map((x) => x.utc), hours);
+    }
+  });
+
+  await test('catching up creates the current day once, without a pile of missed ones', async () => {
+    await setupUsers();
+    await asAdmin();
+    await db.query(`select private.insert_rule($1, $2, $3, 'Asia/Jerusalem', null)`, [userA, JSON.stringify(rule(await today(-10))), JSON.stringify(template())]);
+    await as(userA);
+    await db.query('select public.recurrence_catch_up()');
+    const first = await occurrences();
+    assert.deepEqual(first.map((o) => o.key), [await today(), await today(1), await today(2)]);
+    await db.query('select public.task_delete($1, $2, $3)', [first[1].id, first[1].version, op()]);
+    await asAdmin();
+    await db.query('delete from public.tasks where id = $1', [first[2].id]); // emptied from the recycle bin
+    await db.query('update public.recurrence_rules set checked_day = null');
+    await as(userA);
+    await db.query('select public.recurrence_catch_up()');
+    await db.query('select public.recurrence_catch_up()');
+    assert.deepEqual((await occurrences()).map((o) => o.id), [first[0].id, first[1].id]);
+    assert.equal((await db.query('select version from public.recurrence_rules')).rows[0].version, '1');
+  });
+
+  await test('completing one occurrence does not complete the series', async () => {
+    await setupUsers();
+    await as(userA);
+    const t = await repeat(rule(await today()), { subtasks: ['נעליים', 'מים'] });
+    const [step] = await subtasks(t.id);
+    await complete(step);
+    await complete(t);
+    const all = await occurrences();
+    assert.deepEqual(all.map((o) => o.status), ['completed', 'not_started', 'not_started']);
+    const next = await subtasks(all[1].id);
+    assert.deepEqual(next.map((s) => [s.title, s.status]), [['נעליים', 'not_started'], ['מים', 'not_started']]);
+    assert.deepEqual((await search()).map((x) => x.id), all.map((o) => o.id)); // subtasks are not in the list; nearest first
+  });
+
+  await test('ends after N times; the same request twice makes one series', async () => {
+    await setupUsers();
+    await as(userA);
+    const id = op();
+    const r = rule(await today(), { count: 2 });
+    const a = await repeat(r, {}, null, null, id);
+    const b = await repeat(r, {}, null, null, id);
+    assert.equal(a.id, b.id);
+    assert.equal((await occurrences()).length, 2);
+    const info = async (t) => (await db.query('select public.task_recurrence($1) as r', [t])).rows[0].r;
+    assert.equal((await info(a.id)).count, 2);
+    assert.equal((await info((await occurrences())[1].id)).count, 1);
+  });
+
+  await test('changing one occurrence leaves the others; "all following" keeps past, completed and changed ones', async () => {
+    await setupUsers();
+    await as(userA);
+    const start = await today(3);
+    const weekly = (d, wd) => rule(d, { frequency: 'weekly', weekdays: [wd] });
+    const dow = async (d) => (await db.query('select extract(dow from $1::date)::int as d', [d])).rows[0].d;
+    const a = await repeat(weekly(start, await dow(start)), { time: '18:00' });
+    let [first, second] = await occurrences();
+    await save({ title: 'ספורט בחוץ', scheduled_date: await today(11) }, second.id, second.version);
+    assert.deepEqual((await occurrences()).map((o) => o.title), ['ספורט', 'ספורט בחוץ']);
+    const moved = await today(4);
+    const r = await future(a, weekly(moved, await dow(moved)), { title: 'יוגה', time: '19:00', due_offset: 1 });
+    assert.equal(r.id, first.id);
+    const all = await occurrences();
+    assert.deepEqual(all.map((o) => [o.title, o.at]), [['יוגה', `${moved} 19:00`], ['ספורט בחוץ', await today(11)], ['יוגה', `${await today(11)} 19:00`]]);
+    assert.equal(new Set(all.map((o) => o.recurrence_id)).size, 1);
+    await expectError('select public.recurrence_change_future($1, $2, $3, $4, 1, $5)',
+      [r.id, JSON.stringify(rule(moved)), JSON.stringify(template()), a.version, op()], /changed elsewhere|conflict|version/i);
+  });
+
+  await test('"all following" from the middle: earlier ones stay, dates cannot go back before them', async () => {
+    await setupUsers();
+    await as(userA);
+    await repeat(rule(await today()));
+    const [, second, third] = await occurrences();
+    await complete(third);
+    await expectError('select public.recurrence_change_future($1, $2, $3, $4, 1, $5)',
+      [second.id, JSON.stringify(rule(await today())), JSON.stringify(template()), second.version, op()], (e) => e.code === 'MK425');
+    await future(second, rule(await today(1)), { title: 'חדש' });
+    assert.deepEqual((await occurrences()).map((o) => [o.key, o.title, o.status]), [
+      [await today(), 'ספורט', 'not_started'], [await today(1), 'חדש', 'not_started'], [await today(2), 'ספורט', 'completed'],
+    ]);
+  });
+
+  await test('a monthly series of the 31st stays on the 31st when it is changed in a short month', async () => {
+    await setupUsers();
+    await asAdmin();
+    const r = (await db.query(`select (private.insert_rule($1, $2, $3, 'Asia/Jerusalem', null)).id`, [userA, JSON.stringify(rule('2031-01-31', { frequency: 'monthly' })), JSON.stringify(template())])).rows[0].id;
+    await db.query('select private.fill_series($1)', [r]);
+    await as(userA);
+    const [, feb] = await occurrences();
+    assert.equal(feb.key, '2031-02-28');
+    await future(feb, rule('2031-02-28', { frequency: 'monthly' }), { title: 'חשבונות' });
+    assert.deepEqual((await occurrences()).map((o) => [o.key, o.title]), [['2031-01-31', 'ספורט'], ['2031-02-28', 'חשבונות'], ['2031-03-31', 'חשבונות']]);
+  });
+
+  await test('stopping a series: later open ones go to the recycle bin, completed ones stay, twice is the same as once', async () => {
+    await setupUsers();
+    await as(userA);
+    const a = await repeat(rule(await today()));
+    await complete((await occurrences())[1]);
+    for (let i = 0; i < 2; i++) await db.query('select public.recurrence_stop($1, false, 1)', [a.id]);
+    assert.deepEqual((await occurrences()).map((o) => [o.status, o.deleted_at !== null]), [['not_started', false], ['completed', false], ['not_started', true]]);
+    await asAdmin();
+    await db.query('update public.recurrence_rules set checked_day = null');
+    await as(userA);
+    await db.query('select public.recurrence_catch_up()');
+    assert.equal((await occurrences()).length, 3);
+  });
+
+  await test('an existing task can start to repeat and keeps its subtasks', async () => {
+    await setupUsers();
+    await as(userA);
+    const t = await save({ title: 'קניות', subtasks: ['חלב', 'לחם'] });
+    assert.deepEqual((await subtasks(t.id)).map((s) => s.title), ['חלב', 'לחם']);
+    const r = await repeat(rule(await today()), { title: 'קניות' }, t.id, t.version);
+    assert.equal(r.id, t.id);
+    const all = await occurrences();
+    assert.equal(all.length, 3);
+    assert.deepEqual((await subtasks(all[2].id)).map((s) => s.title), ['חלב', 'לחם']);
+    await expectError('select public.recurrence_create(null, $1, $2, null, $3)', [JSON.stringify(rule(await today(-1))), JSON.stringify(template()), op()], /past/);
+  });
+
+  await test('a deleted category in a series becomes "כללי"', async () => {
+    await setupUsers();
+    await as(userA);
+    const c = (await db.query(`select id from public.categories where name = 'בריאות'`)).rows[0]?.id ?? (await db.query('select id from public.categories where not is_default_general limit 1')).rows[0].id;
+    const t = await repeat(rule(await today()), { category_id: c });
+    await db.query('select public.category_delete($1)', [c]);
+    await asAdmin();
+    await db.query(`select private.create_occurrence(r, $2::date) from public.recurrence_rules r where r.id = $1`, [t.recurrence_id, await today(9)]);
+    const general = await db.query(`select distinct c.is_default_general as g from public.tasks t join public.categories c on c.id = t.category_id where t.recurrence_id = $1`, [t.recurrence_id]);
+    assert.deepEqual(general.rows, [{ g: true }]);
+  });
+
+  await test('subtasks: one level, found by name through their task, deleted with it', async () => {
+    await setupUsers();
+    await as(userA);
+    const t = await save({ title: 'טיול' });
+    const s = await save({ title: 'לארוז אוהל', parent_id: t.id });
+    await expectError('select public.task_save(null, $1, null, $2)', [JSON.stringify({ title: 'x', parent_id: s.id }), op()], /subtask/);
+    assert.deepEqual((await search({ query: 'אוהל' })).map((x) => x.id), [t.id]);
+    assert.deepEqual((await search()).map((x) => x.id), [t.id]);
+    await as(userB);
+    assert.equal((await search({ query: 'אוהל' })).length, 0);
+    await expectError('select public.task_save(null, $1, null, $2)', [JSON.stringify({ title: 'x', parent_id: t.id }), op()], /task not found/);
+    assert.equal((await subtasks(t.id)).length, 0);
+    await asAdmin();
+    await db.query('delete from public.tasks where id = $1', [t.id]);
+    assert.equal((await db.query('select 1 from public.tasks where id = $1', [s.id])).rowCount, 0);
+  });
+
+  await test("nobody can read, change or stop another user's series", async () => {
+    await setupUsers();
+    await as(userA);
+    const t = await repeat(rule(await today()));
+    await expectError(`update public.recurrence_rules set until_date = null`, [], /permission denied/);
+    await as(userB);
+    assert.equal((await db.query('select 1 from public.recurrence_rules')).rowCount, 0);
+    assert.equal((await db.query('select public.task_recurrence($1) as r', [t.id])).rows[0].r, null);
+    await expectError('select public.recurrence_stop($1, true, 1)', [t.id], /task not found/);
+    await expectError('select public.recurrence_create($1, $2, $3, 1, $4)', [t.id, JSON.stringify(rule(await today())), JSON.stringify(template()), op()], /task not found/);
+    await expectError('select public.recurrence_change_future($1, $2, $3, $4, 1, $5)', [t.id, JSON.stringify(rule(await today())), JSON.stringify(template()), t.version, op()], /task not found/);
+    await asAnon();
+    await expectError('select public.recurrence_catch_up()', [], /permission denied/);
+  });
+
+
   await test('accounts and sessions cannot be read by any signed-in user, admin included', async () => {
     await setupAdmin();
     for (const id of [userA, adminId]) {

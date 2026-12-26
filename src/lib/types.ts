@@ -63,6 +63,14 @@ export type Task = {
   completed_at: string | null;
   deleted_at: string | null;
   created_by: string | null;
+  parent_id: string | null;
+  recurrence_id: string | null;
+  /** The day of this occurrence in its series; it stays when only this occurrence moves. */
+  occurrence_key: string | null;
+  /** Only when the task comes from a search or from GET /tasks/:id. */
+  subtasks_total?: number;
+  subtasks_done?: number;
+  recurring?: boolean;
   created_at: string;
   updated_at: string;
   version: number;

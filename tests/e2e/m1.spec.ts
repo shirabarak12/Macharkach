@@ -69,7 +69,7 @@ test.describe('M1 – sign in, onboarding, home, about, sign out', () => {
     await expect(page.getByText('ברוכים הבאים למחרכך!')).toBeVisible();
     await page.getByRole('button', { name: 'דילוג' }).click();
     await expect(page).toHaveURL(/\/$/);
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText(/(בוקר|צהריים|ערב|לילה) טוב!/);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(/(בוקר טוב|צהריים טובים|ערב טוב|לילה טוב)!/);
     await expect(page.getByTestId('inspiration')).toBeVisible();
   });
 

@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { Trash2 } from 'lucide-react';
+import { ListChecks, Repeat, Trash2 } from 'lucide-react';
 import type { Category, Task } from '@/lib/types';
 import { cn } from '@/lib/cn';
 import { CategoryBadge } from '@/features/categories/category-badge';
@@ -39,7 +39,7 @@ export function TaskItem({ task, category, tz, today, now, busy, onToggle, onDel
           {task.title}
           {done && <span className="sr-only"> (הושלמה)</span>}
         </Link>
-        {(category || task.urgency === 3 || dates.length > 0 || overdue || task.status === 'in_progress') && (
+        {(category || task.urgency === 3 || dates.length > 0 || overdue || task.status === 'in_progress' || task.recurring || Boolean(task.subtasks_total)) && (
           <div className="flex flex-wrap items-center gap-s2 text-xs text-secondary">
             {category && <CategoryBadge category={category} />}
             {task.status === 'in_progress' && <span className="rounded-full bg-blue text-ink px-s2">בתהליך</span>}
@@ -47,6 +47,18 @@ export function TaskItem({ task, category, tz, today, now, busy, onToggle, onDel
             {dates.map((d) => (
               <span key={d}>{d}</span>
             ))}
+            {task.recurring && (
+              <span className="inline-flex items-center gap-s1">
+                <Repeat className="size-4" aria-hidden={true} />
+                חוזרת
+              </span>
+            )}
+            {Boolean(task.subtasks_total) && (
+              <span className="inline-flex items-center gap-s1">
+                <ListChecks className="size-4" aria-hidden={true} />
+                {task.subtasks_done} מתוך {task.subtasks_total} תתי-משימות
+              </span>
+            )}
             {overdue && <span className="font-bold text-danger">⚠ באיחור</span>}
           </div>
         )}
