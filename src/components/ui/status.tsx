@@ -7,7 +7,7 @@ export function ErrorNotice({ children, onRetry, className }: { children: ReactN
   return (
     <div
       role="alert"
-      className={cn('rounded-sm bg-pink text-ink p-s3 border-s-4 border-danger grid gap-s2', className)}
+      className={cn('rounded-sm pastel bg-pink p-s3 border-s-4 border-danger grid gap-s2', className)}
     >
       <p className="m-0 flex gap-s2">
         <span aria-hidden="true">⚠</span>
@@ -26,7 +26,7 @@ export function ErrorNotice({ children, onRetry, className }: { children: ReactN
 
 export function SuccessNotice({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <div role="status" className={cn('rounded-sm bg-pistachio text-ink p-s3 border-s-4 border-success', className)}>
+    <div role="status" className={cn('rounded-sm pastel bg-pistachio p-s3 border-s-4 border-success', className)}>
       <p className="m-0 flex gap-s2">
         <span aria-hidden="true">✓</span>
         <span>{children}</span>
@@ -37,7 +37,7 @@ export function SuccessNotice({ children, className }: { children: ReactNode; cl
 
 export function InfoNotice({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <div className={cn('rounded-sm bg-blue text-ink p-s3', className)}>
+    <div className={cn('rounded-sm pastel bg-blue p-s3', className)}>
       <p className="m-0 flex gap-s2">
         <span aria-hidden="true">ℹ</span>
         <span>{children}</span>

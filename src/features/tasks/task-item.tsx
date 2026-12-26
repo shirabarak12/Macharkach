@@ -39,10 +39,11 @@ export function TaskItem({ task, category, tz, today, now, busy, onToggle, onDel
           {task.title}
           {done && <span className="sr-only"> (הושלמה)</span>}
         </Link>
-        {(category || dates.length > 0 || overdue || task.status === 'in_progress') && (
+        {(category || task.urgency === 3 || dates.length > 0 || overdue || task.status === 'in_progress') && (
           <div className="flex flex-wrap items-center gap-s2 text-xs text-secondary">
             {category && <CategoryBadge category={category} />}
             {task.status === 'in_progress' && <span className="rounded-full bg-blue text-ink px-s2">בתהליך</span>}
+            {task.urgency === 3 && <span className="font-bold text-text">דחיפות גבוהה</span>}
             {dates.map((d) => (
               <span key={d}>{d}</span>
             ))}

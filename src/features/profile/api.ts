@@ -28,18 +28,20 @@ export function useAcceptTerms() {
   });
 }
 
-/** Saves onboarding answers (or only marks it done when skipped). */
+/** Saves the answers given so far and marks the introduction as done. */
 export function useCompleteOnboarding() {
   const qc = useQueryClient();
   const { session } = useAuth();
   const userId = session?.user.id ?? '';
   return useMutation({
-    mutationFn: (input: OnboardingInput | null) => {
-      const name = input?.displayName.trim();
+    mutationFn: (input: Omit<OnboardingInput, 'firstTask'>) => {
+      const name = input.displayName.trim();
       return api('PATCH', '/profile', {
         preferences: {
           timezone: deviceTimeZone(),
-          ...(input && { life_areas: input.lifeAreas, challenge: input.challenge }),
+          life_areas: input.lifeAreas,
+          challenge: input.challenge,
+          address_form: input.addressForm,
         },
         profile: { onboarding_done: true, ...(name && { display_name: name }) },
       });
@@ -55,5 +57,25 @@ export function useUpdateDisplayName() {
   return useMutation({
     mutationFn: (displayName: string) => api('PATCH', '/profile', { profile: { display_name: displayName.trim() || null } }),
     onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.profile(userId) }),
+  });
+}
+
+/** Display and form of address: shown at once, and taken back if the server did not save. */
+export function useUpdatePreferences() {
+  const qc = useQueryClient();
+  const { session } = useAuth();
+  const key = queryKeys.profile(session?.user.id ?? '');
+  return useMutation({
+    mutationFn: (change: Partial<Pick<Preferences, 'theme' | 'address_form'>>) => api('PATCH', '/profile', { preferences: change }),
+    onMutate: async (change) => {
+      await qc.cancelQueries({ queryKey: key });
+      const before = qc.getQueryData<ProfileBundle>(key);
+      if (before) qc.setQueryData<ProfileBundle>(key, { ...before, preferences: { ...before.preferences, ...change } });
+      return { before };
+    },
+    onError: (_err, _change, context) => {
+      if (context?.before) qc.setQueryData(key, context.before);
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: key }),
   });
 }

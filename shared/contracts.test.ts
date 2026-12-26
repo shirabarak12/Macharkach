@@ -20,11 +20,11 @@ describe('sign-up contract (FR01)', () => {
 
 describe('onboarding contract', () => {
   it('everything except consent is optional', () => {
-    expect(onboardingSchema.safeParse({ displayName: '', lifeAreas: [], challenge: null }).success).toBe(true);
+    expect(onboardingSchema.safeParse({ displayName: '', addressForm: null, firstTask: '', lifeAreas: [], challenge: null }).success).toBe(true);
   });
   it('rejects unknown life areas and challenges', () => {
-    expect(onboardingSchema.safeParse({ displayName: 'x', lifeAreas: ['space'], challenge: null }).success).toBe(false);
-    expect(onboardingSchema.safeParse({ displayName: 'x', lifeAreas: [], challenge: 'lazy' }).success).toBe(false);
+    expect(onboardingSchema.safeParse({ displayName: 'x', addressForm: null, firstTask: '', lifeAreas: ['space'], challenge: null }).success).toBe(false);
+    expect(onboardingSchema.safeParse({ displayName: 'x', addressForm: null, firstTask: '', lifeAreas: [], challenge: 'lazy' }).success).toBe(false);
   });
 });
 

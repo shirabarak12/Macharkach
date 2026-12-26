@@ -18,7 +18,7 @@ export const TextField = forwardRef<HTMLInputElement, FieldProps>(function TextF
   const hintId = `${inputId}-hint`;
   const describedBy = [error ? errorId : null, hint ? hintId : null].filter(Boolean).join(' ') || undefined;
   return (
-    <div className="grid gap-s1">
+    <div className="grid gap-s1 min-w-0">
       <label htmlFor={inputId} className="font-bold">
         {label}
         {required && <span aria-hidden="true"> *</span>}
@@ -30,7 +30,7 @@ export const TextField = forwardRef<HTMLInputElement, FieldProps>(function TextF
         aria-describedby={describedBy}
         aria-required={required || undefined}
         className={cn(
-          'w-full min-h-touch rounded-md border bg-panel text-text px-s3 py-s2',
+          'w-full min-w-0 min-h-touch rounded-md border bg-panel text-text px-s3 py-s2',
           error ? 'border-danger' : 'border-control-border',
           className,
         )}

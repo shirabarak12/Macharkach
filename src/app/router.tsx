@@ -5,6 +5,7 @@ import { AuthPage } from '@/features/auth/auth-page';
 import { OnboardingPage } from '@/features/onboarding/onboarding-page';
 import { HomePage } from '@/features/home/home-page';
 import { SettingsPage } from '@/features/settings/settings-page';
+import { DisplaySettingsPage } from '@/features/settings/display-page';
 import { ProfileSettingsPage } from '@/features/settings/profile-page';
 import { AboutPage } from '@/features/about/about-page';
 import { PrivacyPage, TermsPage } from '@/features/legal/legal-pages';
@@ -39,6 +40,7 @@ export const router = createBrowserRouter([
               { path: '/tasks/:id', element: <TaskEditorPage /> },
               { path: '/settings', element: <SettingsPage /> },
               { path: '/settings/categories', element: <CategoriesPage /> },
+              { path: '/settings/display', element: <DisplaySettingsPage /> },
               { path: '/settings/profile', element: <ProfileSettingsPage /> },
               { element: <RequireAdmin />, children: [{ path: '/admin', element: <AdminPage /> }] },
               { path: '/settings/about', element: <AboutPage /> },

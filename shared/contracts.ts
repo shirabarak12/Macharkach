@@ -39,6 +39,23 @@ export const CHALLENGES = [
   { id: 'other', label: 'אחר' },
 ] as const;
 
+/** How the app speaks to the user (PRD FR01). Nothing chosen = plural. */
+export const ADDRESS_FORMS = [
+  { id: 'female', label: 'לשון נקבה', example: 'מה תרצי לעשות היום?' },
+  { id: 'male', label: 'לשון זכר', example: 'מה תרצה לעשות היום?' },
+  { id: 'plural', label: 'לשון רבים', example: 'מה תרצו לעשות היום?' },
+] as const;
+export type AddressForm = (typeof ADDRESS_FORMS)[number]['id'];
+export const addressFormSchema = z.enum(['female', 'male', 'plural']);
+
+export const THEMES = [
+  { id: 'light', label: 'בהיר' },
+  { id: 'dark', label: 'כהה' },
+  { id: 'system', label: 'לפי המכשיר' },
+] as const;
+export type Theme = (typeof THEMES)[number]['id'];
+export const themeSchema = z.enum(['light', 'dark', 'system']);
+
 export type LifeAreaId = (typeof LIFE_AREAS)[number]['id'];
 export type ChallengeId = (typeof CHALLENGES)[number]['id'];
 
@@ -56,8 +73,10 @@ export type NewUserInput = z.infer<typeof newUserSchema>;
 
 export const onboardingSchema = z.object({
   displayName: displayNameSchema,
+  addressForm: addressFormSchema.nullable(),
   lifeAreas: z.array(z.enum(lifeAreaIds)).max(12),
   challenge: z.enum(challengeIds).nullable(),
+  firstTask: z.string().trim().max(200, 'השם ארוך מדי (עד 200 תווים)'),
 });
 
 export type SignInInput = z.infer<typeof signInSchema>;

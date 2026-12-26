@@ -1,4 +1,4 @@
-/* Design tokens – copied from style-guide.html v1.1 (:root). style-guide.html is the source of truth. */
+/* Design tokens – copied from style-guide.html v1.1 (:root). additions and dark mode from design.md. */
 :root {
   --cream: #faf7ef;
   --surface: #ffffff;
@@ -14,11 +14,19 @@
   --success: #49633a;
   --danger: #9a343d;
   --focus: #594875;
-  --dark-bg: #25232b;
-  --dark-surface: #34313b;
-  --dark-ink: #faf7ef;
-  --dark-muted: #d1cbd6;
-  --dark-border: #77717e;
+  /* Category colours (design.md 2.3); the text on them is always --ink. */
+  --cat-work: #9dbff0;
+  --cat-home: #f7dc6f;
+  --cat-study: #c3a6f2;
+  --cat-couple: #f28fa8;
+  --cat-family: #f9cdb4;
+  --cat-health: #b5db77;
+  --cat-money: #7fc9a0;
+  --cat-errands: #84d9de;
+  --cat-leisure: #f0a05f;
+  --cat-self: #f0bde8;
+  --cat-growth: #c9b27c;
+  --cat-general: #cfcbc4;
   --font: 'Varela Round', Arial, sans-serif;
   --regular: 400;
   --bold: 700;
@@ -58,4 +66,48 @@
   --text: var(--ink);
   --secondary: var(--muted);
   --divider: var(--border);
+  --primary: var(--ink);
+  --on-primary: var(--surface);
+  color-scheme: light;
+}
+
+/* Dark mode (design.md 3). Pastel surfaces stay pastel with dark text. */
+:root[data-theme='dark'] {
+  --bg: #25232b;
+  --panel: #34313b;
+  --text: #faf7ef;
+  --secondary: #d1cbd6;
+  --divider: #77717e;
+  --control-border: #968fa0;
+  --focus: #d9c9f0;
+  --danger: #f2a7ae;
+  --success: #b9d79f;
+  --primary: var(--lavender);
+  --on-primary: var(--ink);
+  color-scheme: dark;
+}
+
+/* A pastel card or notice is a light area in both modes, so everything inside it uses the light colours. */
+.pastel {
+  --panel: var(--surface);
+  --text: var(--ink);
+  --secondary: var(--ink);
+  --control-border: #817b72;
+  --focus: #594875;
+  --danger: #9a343d;
+  --success: #49633a;
+  --primary: var(--ink);
+  --on-primary: var(--surface);
+  color: var(--ink);
+  color-scheme: light;
+}
+
+/* A message on the opposite background: dark on a light page, light on a dark page. */
+.inverse {
+  --focus: #d9c9f0;
+  background: var(--text);
+  color: var(--panel);
+}
+:root[data-theme='dark'] .inverse {
+  --focus: #594875;
 }

@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
-import { displayNameSchema, newUserSchema, passwordSchema } from '../../shared/contracts';
+import { addressFormSchema, displayNameSchema, newUserSchema, passwordSchema, themeSchema } from '../../shared/contracts';
 import { asUser, type Db, type Tx } from '../db';
 import { HttpError } from '../errors';
 import { hashPassword } from '../password';
@@ -17,6 +17,8 @@ const preferencesBody = z.strictObject({
   timezone: z.string().max(64).optional(),
   challenge: z.string().max(40).nullable().optional(),
   life_areas: z.array(z.string().max(40)).max(12).optional(),
+  theme: themeSchema.optional(),
+  address_form: addressFormSchema.nullable().optional(),
 });
 const categoryBody = z.strictObject({ name: z.string().max(200), color: z.string().max(40) });
 const searchBody = z.strictObject({

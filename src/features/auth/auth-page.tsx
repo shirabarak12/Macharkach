@@ -19,7 +19,7 @@ export function AuthPage() {
     <main className="min-h-dvh grid place-items-start md:place-items-center p-s4">
       <div className="w-full max-w-[420px] mx-auto grid gap-s5 py-s6">
         <BrandHeader />
-        <h1 className="text-title text-center">{mode === 'signIn' ? 'שמחים לראות אותך' : 'נעים להכיר!'}</h1>
+        <h1 className="text-title text-center">{mode === 'signIn' ? 'שמחים לראות אתכם' : 'נעים להכיר!'}</h1>
         <div role="group" aria-label="בחירת פעולה" className="grid grid-cols-2 gap-s2 bg-panel border border-divider rounded-md p-s1">
           {(['signIn', 'signUp'] as const).map((m) => (
             <button
@@ -60,7 +60,7 @@ function SignInForm() {
       <Button type="submit" variant="primary" full loading={isSubmitting}>
         התחברות
       </Button>
-      <p className="m-0 text-center text-sm text-secondary">שכחת את הסיסמה? אפשר לפנות למנהל המערכת.</p>
+      <p className="m-0 text-center text-sm text-secondary">שכחתם את הסיסמה? אפשר לפנות למנהל המערכת.</p>
     </form>
   );
 }
@@ -85,14 +85,14 @@ function SignUpForm() {
       <CheckboxField
         label={
           <>
-            אני מסכים/ה ל<Link to="/legal/terms" target="_blank">תנאי השימוש</Link> ול
+            הסכמה ל<Link to="/legal/terms" target="_blank">תנאי השימוש</Link> ול
             <Link to="/legal/privacy" target="_blank">מדיניות הפרטיות</Link>
           </>
         }
         error={errors.acceptTerms?.message}
         {...form.register('acceptTerms')}
       />
-      <CheckboxField label="אני בן/בת 18 ומעלה" error={errors.adult?.message} {...form.register('adult')} />
+      <CheckboxField label="הגיל שלי הוא 18 ומעלה" error={errors.adult?.message} {...form.register('adult')} />
     </fieldset>
   );
 

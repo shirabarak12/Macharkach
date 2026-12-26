@@ -16,9 +16,9 @@ const PARTICIPANTS: Array<{ email: string; name: string; tasks: DemoTask[] }> = 
     name: 'דנה',
     tasks: [
       { title: 'לסיים את המצגת לפגישה', category: 'עבודה וקריירה', day: 0, time: '10:00', due: 1, urgency: 3 },
-      { title: 'לקבוע תור לרופא שיניים', category: 'בריאות וכושר', due: 0 },
+      { title: 'לקבוע תור לרופא שיניים', category: 'בריאות וכושר', day: 0 },
       { title: 'קניות לסוף השבוע', category: 'קניות וסידורים', due: 2 },
-      { title: 'לשלם חשבון חשמל', category: 'כספים ותשלומים', due: 0, done: true },
+      { title: 'לשלם חשבון חשמל', category: 'כספים ותשלומים', day: 0, done: true },
     ],
   },
   {
@@ -118,6 +118,7 @@ export async function seedDemo(pool: Db): Promise<string | null> {
           status: t.done ? 'completed' : 'not_started',
           urgency: t.urgency ?? null,
           due_date: t.due === undefined ? null : addDays(today, t.due),
+          scheduled_date: t.day === undefined || t.time ? null : addDays(today, t.day),
           scheduled_start: t.day === undefined || !t.time ? null : zonedToUtcIso(addDays(today, t.day), t.time, TZ),
           timezone: TZ,
         };

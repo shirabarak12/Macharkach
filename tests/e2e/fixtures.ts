@@ -7,7 +7,7 @@ import { PRIVACY_VERSION, TERMS_VERSION } from '../../shared/legal';
 
 export type TestUser = { id: string; email: string; password: string };
 type NewUser = { name?: string; consented?: boolean; onboardingDone?: boolean; role?: 'user' | 'admin' };
-export type TaskRow = { id: string; title: string; due_date: string | null; scheduled_start: string | null; category_id: string | null; deleted_at: string | null };
+export type TaskRow = { id: string; title: string; due_date: string | null; scheduled_date: string | null; scheduled_start: string | null; category_id: string | null; deleted_at: string | null };
 
 /** Prepares and inspects data directly in the test database; the page itself uses only the real server. */
 export class TestData {
