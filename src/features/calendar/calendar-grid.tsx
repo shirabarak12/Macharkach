@@ -252,7 +252,7 @@ function ItemContent({ info, timeText }: { info: EventApi; timeText: string }) {
       <span className="cal-title">{info.title}</span>
       {item && (
         <span className="sr-only">
-          , {[kind, category, item.done && 'הושלמה', clash && 'יש עוד משהו באותה שעה'].filter(Boolean).join(', ')}
+          , {[kind, category, item.done && (item.kind === 'event' ? 'קרה' : 'הושלמה'), clash && 'יש עוד משהו באותה שעה'].filter(Boolean).join(', ')}
         </span>
       )}
     </span>

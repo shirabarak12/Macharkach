@@ -69,13 +69,13 @@ export function EventEditorPage() {
 }
 
 /** The event as it would appear in the calendar; null while the hours are not complete. */
-function draftItem(f: Pick<EventForm, 'allDay' | 'startDate' | 'startTime' | 'endDate' | 'endTime'>, key: string): CalendarItem | null {
+function draftItem(f: Pick<EventForm, 'allDay' | 'startDate' | 'startTime' | 'endDate' | 'endTime' | 'happened'>, key: string): CalendarItem | null {
   if (f.allDay || ![f.startDate, f.endDate].every(isValidDay) || ![f.startTime, f.endTime].every(isValidTime)) return null;
   const start = `${f.startDate}T${f.startTime}`;
   const end = `${f.endDate}T${f.endTime}`;
   // Two weeks are enough to look through; a longer event overlaps nearly everything.
   if (end <= start || addDays(f.startDate, 14) < f.endDate) return null;
-  return { key, kind: 'event', title: '', categoryId: null, done: false, allDay: false, start, end };
+  return { key, kind: 'event', title: '', categoryId: null, done: f.happened, allDay: false, start, end };
 }
 
 function EventEditor({ event }: { event: EventRow | null }) {
@@ -107,7 +107,7 @@ function EventEditor({ event }: { event: EventRow | null }) {
   });
   const form = useForm<EventForm>({ resolver: zodResolver(eventFormSchema), defaultValues: initial });
   const { errors, isSubmitting, isDirty } = form.formState;
-  const [allDay, startDate, startTime, endDate, endTime] = useWatch({ control: form.control, name: ['allDay', 'startDate', 'startTime', 'endDate', 'endTime'] });
+  const [allDay, startDate, startTime, endDate, endTime, happened] = useWatch({ control: form.control, name: ['allDay', 'startDate', 'startTime', 'endDate', 'endTime', 'happened'] });
 
   useEffect(() => {
     form.setFocus('title');
@@ -188,6 +188,7 @@ function EventEditor({ event }: { event: EventRow | null }) {
         className="grid gap-s4"
       >
         <TextField label="שם האירוע" required maxLength={200} error={errors.title?.message} {...form.register('title')} />
+        {event && <CheckboxField label="האירוע קרה" {...form.register('happened')} />}
         <CheckboxField label="כל היום" {...form.register('allDay')} />
         <fieldset className="border-0 p-0 m-0 min-w-0">
           <legend className="font-bold mb-s2">התחלה</legend>
@@ -218,7 +219,7 @@ function EventEditor({ event }: { event: EventRow | null }) {
             {!allDay && <TextField label="שעת סיום" type="time" error={errors.endTime?.message} {...form.register('endTime')} />}
           </div>
         </fieldset>
-        <TimeWarnings item={draftItem({ allDay, startDate, startTime, endDate, endTime }, `event:${event?.id ?? ''}`)} />
+        <TimeWarnings item={draftItem({ allDay, startDate, startTime, endDate, endTime, happened }, `event:${event?.id ?? ''}`)} />
 
         <Controller
           control={form.control}

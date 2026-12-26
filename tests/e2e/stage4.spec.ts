@@ -252,10 +252,24 @@ test('stage 4 – events saved from the calendar show on home, also those of the
   await add('הופעה', () => main(page).getByLabel('תאריך התחלה').fill(addDays(today(), 1)));
   await nav(page).getByRole('link', { name: 'בית' }).click();
   await expect(page.getByTestId('upcoming').getByRole('listitem')).toContainText([/היום.*16:00.*פגישה היום/, /מחר.*הופעה/, /טיול/]);
-  await expect(page.getByRole('link', { name: 'אירוע אחד מהיום כבר הסתיים' })).toBeVisible();
+  const past = page.getByTestId('past-today');
+  await expect(past.getByRole('listitem')).toContainText([/ארוחת צהריים/]);
+  await past.getByRole('checkbox', { name: 'קרה: ארוחת צהריים' }).click();
+  await expect(past.getByRole('checkbox', { name: 'קרה: ארוחת צהריים' })).toBeChecked();
+  await page.getByTestId('upcoming').getByRole('checkbox', { name: 'קרה: פגישה היום' }).click();
+  await expect(past.getByRole('listitem')).toHaveCount(2);
+  await expect(page.getByTestId('upcoming').getByRole('listitem')).toHaveCount(2);
   await fits(page);
   await shot(page, 'home');
   await accessible(page);
+  await page.reload(); // it was really saved
+  await past.getByRole('link', { name: 'פגישה היום' }).click();
+  await expect(main(page).getByLabel('האירוע קרה')).toBeChecked();
+  await main(page).getByLabel('האירוע קרה').uncheck();
+  await save(page);
+  await expect(page.getByTestId('upcoming')).toContainText('פגישה היום');
+  await page.goto(`/calendar?view=day&day=${today()}`);
+  await expect(item(page, 'ארוחת צהריים')).toContainText('✓');
 });
 
 test('stage 4 – home shows what comes next', async ({ page, data }) => {

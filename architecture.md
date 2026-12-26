@@ -111,7 +111,7 @@ flowchart LR
 | tasks | owner_id או list_id, title, description, category_id, status, urgency, due_date/due_at, scheduled_date, scheduled_start/end, duration_minutes, parent_id, recurrence_id, occurrence_key, occurrence_detached, completed_at, deleted_at |
 | recurrence_rules | frequency, repeat_interval, weekdays, month_day, start_date, until_date, max_count, timezone, template, generated_until, replaced_by, stopped_at |
 | task_history | event_type, old_schedule, new_schedule, local_day, operation_id, reversed_at |
-| calendar_events | user_id, title, description, category_id, ימים שלמים (start_date, end_date) או שעות (starts_at, ends_at), timezone, version. source ו-external_id יתווספו בשלב של Google |
+| calendar_events | user_id, title, description, category_id, ימים שלמים (start_date, end_date) או שעות (starts_at, ends_at), timezone, completed_at (סומן שקרה), version. source ו-external_id יתווספו בשלב של Google |
 | google_connections | user_id, state, selected_calendars, last_sync_at |
 | private.google_tokens | connection_id, encrypted_refresh_token |
 | brain_dumps, notes | טקסט, מצב, deleted_at |

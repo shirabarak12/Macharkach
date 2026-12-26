@@ -815,6 +815,19 @@ try {
     assert.equal(kept.title, 'שם אחר');
   });
 
+  await test('events: the mark that it took place stays until it is taken off', async () => {
+    await setupUsers();
+    await as(userA);
+    const day = { start_date: await today(1), end_date: await today(1) };
+    const e = await event(day);
+    assert.equal(e.completed_at, null);
+    const marked = await event({ ...day, happened: true }, e.id, e.version);
+    assert.ok(marked.completed_at);
+    const renamed = await event({ ...day, title: 'שם אחר' }, e.id, marked.version);
+    assert.deepEqual(renamed.completed_at, marked.completed_at);
+    assert.equal((await event({ ...day, happened: false }, e.id, renamed.version)).completed_at, null);
+  });
+
   await test("events and available hours of another user are out of reach", async () => {
     await setupUsers();
     await as(userA);

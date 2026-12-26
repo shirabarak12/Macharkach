@@ -18,6 +18,8 @@ export type EventRow = {
   starts_at: string | null;
   ends_at: string | null;
   timezone: string;
+  /** When it was marked as one that took place. */
+  completed_at: string | null;
   version: number;
 };
 /** A later time of a recurring task, which is not a task of its own yet. */
@@ -57,7 +59,7 @@ export const minutesBetween = (from: string, to: string) => (Date.parse(`${to}:0
 const later = (start: string, end: string) => (end > start ? end : addMinutes(start, DEFAULT_TASK_MINUTES));
 
 export function eventItem(e: EventRow, tz: string): CalendarItem {
-  const base = { key: `event:${e.id}`, kind: 'event' as const, title: e.title, categoryId: e.category_id, done: false };
+  const base = { key: `event:${e.id}`, kind: 'event' as const, title: e.title, categoryId: e.category_id, done: e.completed_at !== null };
   if (e.starts_at && e.ends_at) {
     const start = wall(e.starts_at, tz);
     return { ...base, allDay: false, start, end: later(start, wall(e.ends_at, tz)) };
@@ -159,9 +161,12 @@ export function upcoming(items: CalendarItem[], now: string, limit: number): Cal
     .slice(0, limit);
 }
 
-/** Events of today that are already over. */
-export const endedToday = (items: CalendarItem[], now: string) =>
-  items.filter((i) => i.kind === 'event' && !i.allDay && i.end <= now && i.end > now.slice(0, 10));
+/** Events of today that are over, or were marked as ones that took place. */
+export function pastToday(items: CalendarItem[], now: string): CalendarItem[] {
+  const today = now.slice(0, 10);
+  const isToday = (i: CalendarItem) => i.start.slice(0, 10) <= today && i.end > today;
+  return items.filter((i) => i.kind === 'event' && isToday(i) && (i.done || (!i.allDay && i.end <= now))).sort((a, b) => a.start.localeCompare(b.start));
+}
 
 /** The first full hour from now, for a new event today. */
 export const nextHour = (now: string) => addMinutes(`${now.slice(0, 13)}:00`, 60);
@@ -183,6 +188,7 @@ export const eventFormSchema = z
     startTime: z.string(),
     endDate: z.string().refine(isValidDay, { message: 'יש לבחור תאריך' }),
     endTime: z.string(),
+    happened: z.boolean(),
   })
   .superRefine((v, ctx) => {
     const issue = (path: 'startTime' | 'endTime' | 'endDate', message: string) => ctx.addIssue({ code: 'custom', path: [path], message });
@@ -192,18 +198,18 @@ export const eventFormSchema = z
     else if (!v.allDay && v.endDate === v.startDate && v.endTime && v.endTime <= v.startTime) issue('endTime', 'הסיום צריך להיות אחרי ההתחלה');
   });
 export type EventForm = z.infer<typeof eventFormSchema>;
-export type EventFields = Omit<EventRow, 'id' | 'version'>;
+export type EventFields = Omit<EventRow, 'id' | 'version' | 'completed_at'> & { happened: boolean };
 
 /** A new event: an hour long, or whole days when no hour was chosen. */
 export function newEventForm(day: string, time: string | null): EventForm {
   const start = `${day}T${time ?? '09:00'}`;
   const end = addMinutes(start, 60);
-  return { title: '', description: '', categoryId: null, allDay: false, startDate: day, startTime: start.slice(11), endDate: end.slice(0, 10), endTime: end.slice(11) };
+  return { title: '', description: '', categoryId: null, allDay: false, startDate: day, startTime: start.slice(11), endDate: end.slice(0, 10), endTime: end.slice(11), happened: false };
 }
 
 export function eventToForm(e: EventRow, tz: string): EventForm {
   const i = eventItem(e, tz);
-  const base = { title: e.title, description: e.description ?? '', categoryId: e.category_id, allDay: i.allDay, startDate: i.start.slice(0, 10) };
+  const base = { title: e.title, description: e.description ?? '', categoryId: e.category_id, allDay: i.allDay, startDate: i.start.slice(0, 10), happened: i.done };
   if (i.allDay) return { ...base, endDate: addDays(i.end, -1), startTime: '09:00', endTime: '10:00' };
   return { ...base, endDate: i.end.slice(0, 10), startTime: i.start.slice(11), endTime: i.end.slice(11) };
 }
@@ -218,6 +224,7 @@ export function eventFormToFields(f: EventForm, tz: string): EventFields {
     starts_at: f.allDay ? null : zonedToUtcIso(f.startDate, f.startTime, tz),
     ends_at: f.allDay ? null : zonedToUtcIso(f.endDate, f.endTime, tz),
     timezone: tz,
+    happened: f.happened,
   };
 }
 

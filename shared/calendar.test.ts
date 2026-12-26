@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import {
-  addMinutes, availabilitySchema, calendarItems, conflicts, endedToday, eventFormSchema, eventFormToFields, eventItem, eventToForm, freeWindows, moveEvent, moveTask, newEventForm, nextHour,
+  addMinutes, availabilitySchema, calendarItems, conflicts, pastToday, eventFormSchema, eventFormToFields, eventItem, eventToForm, freeWindows, moveEvent, moveTask, newEventForm, nextHour,
   taskItem, timeWarnings, upcoming, type AvailabilityRow, type CalendarItem, type EventRow,
 } from './calendar';
 import { emptyTaskForm, formToFields, type TaskRow } from './tasks';
 
 const TZ = 'Asia/Jerusalem';
-const row = (form: ReturnType<typeof newEventForm>): EventRow => ({ id: 'e', version: 1, ...eventFormToFields(form, TZ) });
+const row = (form: ReturnType<typeof newEventForm>): EventRow => {
+  const { happened, ...fields } = eventFormToFields(form, TZ);
+  return { id: 'e', version: 1, completed_at: happened ? '2027-01-05T08:00:00Z' : null, ...fields };
+};
 const item = (key: string, start: string, end: string, more: Partial<CalendarItem> = {}): CalendarItem => ({
   key, kind: 'event', title: key, categoryId: null, done: false, allDay: start.length === 10, start, end, ...more,
 });
@@ -42,6 +45,16 @@ describe('placing items by the clock', () => {
     const planned = [{ rule_id: 'r', task_id: 't', day: '2027-01-20', start_time: '18:00:00', duration_minutes: 60, title: 'חוג', category_id: null }];
     expect(calendarItems({ events: [], tasks: [], planned }, TZ)[0]).toMatchObject({ kind: 'planned', start: '2027-01-20T18:00', end: '2027-01-20T19:00' });
   });
+});
+
+it('an event that took place keeps its mark when it is edited or moved, and leaves what comes next', () => {
+  const f = { ...newEventForm('2027-01-05', '09:00'), happened: true };
+  const i = eventItem(row(f), TZ);
+  expect(eventToForm(row(f), TZ)).toEqual(f);
+  expect(moveEvent(f, { allDay: false, start: '2027-01-06T09:00', end: '2027-01-06T10:00' }).happened).toBe(true);
+  expect(upcoming([i], '2027-01-05T08:00', 5)).toEqual([]);
+  expect(pastToday([i], '2027-01-05T08:00')).toEqual([i]);
+  expect(pastToday([i], '2027-01-06T08:00')).toEqual([]);
 });
 
 describe('moving', () => {
@@ -93,7 +106,7 @@ it('what comes next: by day, whole-day events first, then by hour, without what 
   ];
   expect(upcoming(items, '2027-01-05T10:00', 5).map((i) => i.key)).toEqual(['holiday', 'now', 'late', 'trip', 'tomorrow']);
   expect(upcoming(items, '2027-01-05T10:00', 2)).toHaveLength(2);
-  expect(endedToday(items, '2027-01-05T10:00').map((i) => i.key)).toEqual(['over']);
+  expect(pastToday(items, '2027-01-05T10:00').map((i) => i.key)).toEqual(['over']);
   expect([nextHour('2027-01-05T15:52'), nextHour('2027-01-05T23:10')]).toEqual(['2027-01-05T16:00', '2027-01-06T00:00']);
 });
 
