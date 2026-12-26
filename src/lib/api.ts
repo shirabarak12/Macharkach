@@ -13,7 +13,7 @@ export class ApiError extends Error {
 export const SIGNED_OUT_EVENT = 'macharkach:signed-out';
 
 /** All data goes through the local server at the same address. The session is an HttpOnly cookie. */
-export async function api<T>(method: 'GET' | 'POST' | 'PATCH' | 'DELETE', path: string, body?: unknown): Promise<T> {
+export async function api<T>(method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, body?: unknown): Promise<T> {
   let res: Response;
   try {
     res = await fetch(`/api${path}`, {
