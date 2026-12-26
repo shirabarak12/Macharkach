@@ -282,3 +282,16 @@ test('stage 4 – home shows what comes next', async ({ page, data }) => {
   await main(page).getByRole('link', { name: 'חזרה למסך הבית' }).click();
   await expect(page.getByRole('heading', { name: 'הלו״ז הקרוב' })).toBeVisible();
 });
+
+test('stage 4 – home left open in one tab shows an event saved in another', async ({ page, data, context }) => {
+  await signInHome(page, await data.addUser());
+  await expect(page.getByText('אין אירועים או משימות עם שעה בשבוע הקרוב.')).toBeVisible();
+  const other = await context.newPage();
+  await other.goto(`/calendar/new?day=${addDays(today(), 1)}`);
+  await main(other).getByLabel('שם האירוע').fill('תור לרופא');
+  await save(other);
+  await expect(other).toHaveURL(/\/calendar$/);
+  await page.bringToFront();
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange', { bubbles: true })));
+  await expect(page.getByTestId('upcoming')).toContainText('תור לרופא');
+});

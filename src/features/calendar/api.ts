@@ -14,6 +14,7 @@ export function useCalendar(from: string, to: string, enabled = true) {
   return useQuery({
     queryKey: queryKeys.calendar(userId, from, to),
     enabled: Boolean(userId) && enabled,
+    refetchOnWindowFocus: 'always', // home left open in one tab shows what was saved in another
     queryFn: () => api<CalendarData<Task>>('GET', `/calendar?from=${from}&to=${to}`),
   });
 }
