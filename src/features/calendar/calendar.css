@@ -1,0 +1,67 @@
+/* The calendar grid in the app's own colours (light and dark). */
+:root {
+  --fc-classic-primary: var(--focus);
+  --fc-classic-primary-foreground: var(--ink);
+  --fc-classic-event: var(--cat-general);
+  --fc-classic-event-contrast: var(--ink);
+  --fc-classic-highlight: color-mix(in srgb, var(--focus) 25%, transparent);
+  --fc-classic-today: color-mix(in srgb, var(--lavender) 22%, transparent);
+  --fc-classic-now: var(--danger);
+  --fc-classic-background: var(--panel);
+  --fc-classic-faint: color-mix(in srgb, var(--text) 4%, transparent);
+  --fc-classic-muted: color-mix(in srgb, var(--text) 8%, transparent);
+  --fc-classic-strong: color-mix(in srgb, var(--text) 14%, transparent);
+  --fc-classic-foreground: var(--text);
+  --fc-classic-faint-foreground: var(--secondary);
+  --fc-classic-muted-foreground: var(--secondary);
+  --fc-classic-border: var(--divider);
+  --fc-classic-strong-border: var(--control-border);
+  --fc-classic-event-font-size: var(--fs-xs);
+  --fc-classic-event-radius: var(--s1);
+  --fc-classic-popover-radius: var(--r-md);
+  --fc-classic-view-radius: 0;
+}
+.cal-item {
+  cursor: pointer;
+  overflow: hidden;
+  min-height: 24px;
+}
+/* On a phone a day of the week is too narrow for the hour; its place in the grid shows it. */
+@media (max-width: 767px) {
+  .cal[data-view='week'] .cal-text {
+    font-size: var(--fs-xs);
+  }
+  .cal[data-view='week'] .cal-time {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+}
+.cal-text {
+  display: block;
+  overflow: hidden;
+  padding: 1px 3px;
+  overflow-wrap: anywhere;
+  color: var(--ink);
+}
+.cal-time {
+  font-variant-numeric: tabular-nums;
+}
+.cal-title {
+  font-weight: var(--bold);
+}
+.cal-short .cal-text {
+  white-space: nowrap;
+  padding-block: 0;
+}
+.cal-planned {
+  border-style: dashed;
+  border-color: var(--ink);
+}
+.cal-done .cal-title {
+  text-decoration: line-through;
+}
+.cal-day {
+  min-width: 24px;
+  min-height: 24px;
+  text-align: center;
+}

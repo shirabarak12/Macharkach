@@ -8,6 +8,7 @@ import { useSay } from '@/features/profile/use-say';
 import { useInspirationPool } from './api';
 import { greetingText, hebrewDate } from './greeting';
 import { TodayTasks } from './today-tasks';
+import { Upcoming } from './upcoming';
 
 /** Re-renders when the local day might have changed (app left open overnight). */
 function useNow(intervalMs = 60_000) {
@@ -19,7 +20,7 @@ function useNow(intervalMs = 60_000) {
   return now;
 }
 
-/** S03: greeting, daily inspiration, today's tasks and quick add. More sections arrive with later milestones. */
+/** S03: greeting, daily inspiration, what comes next, today's tasks and quick add. More sections arrive with later milestones. */
 export function HomePage() {
   const profile = useProfile();
   const pool = useInspirationPool();
@@ -60,6 +61,7 @@ export function HomePage() {
         </Card>
       </section>
 
+      <Upcoming />
       <TodayTasks />
     </div>
   );

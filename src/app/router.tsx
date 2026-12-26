@@ -14,6 +14,9 @@ import { TasksPage } from '@/features/tasks/tasks-page';
 import { TaskEditorPage } from '@/features/tasks/task-editor-page';
 import { TrashPage } from '@/features/tasks/trash-page';
 import { AdminPage } from '@/features/admin/admin-page';
+import { CalendarPage } from '@/features/calendar/calendar-page';
+import { EventEditorPage } from '@/features/calendar/event-editor-page';
+import { AvailabilityPage } from '@/features/settings/availability-page';
 import { CategoriesPage } from '@/features/categories/categories-page';
 
 export const router = createBrowserRouter([
@@ -38,8 +41,12 @@ export const router = createBrowserRouter([
               { path: '/tasks/new', element: <TaskEditorPage /> },
               { path: '/tasks/trash', element: <TrashPage /> },
               { path: '/tasks/:id', element: <TaskEditorPage /> },
+              { path: '/calendar', element: <CalendarPage /> },
+              { path: '/calendar/new', element: <EventEditorPage /> },
+              { path: '/calendar/events/:id', element: <EventEditorPage /> },
               { path: '/settings', element: <SettingsPage /> },
               { path: '/settings/categories', element: <CategoriesPage /> },
+              { path: '/settings/availability', element: <AvailabilityPage /> },
               { path: '/settings/display', element: <DisplaySettingsPage /> },
               { path: '/settings/profile', element: <ProfileSettingsPage /> },
               { element: <RequireAdmin />, children: [{ path: '/admin', element: <AdminPage /> }] },

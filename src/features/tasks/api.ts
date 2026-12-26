@@ -133,5 +133,7 @@ export function useTaskMutations() {
       }),
     onSuccess: invalidate,
   });
-  return { save, complete, remove, restore, createSeries, changeFuture, stopSeries };
+  /** The task as it is on the server now. */
+  const fetchOne = (id: string) => api<Task>('GET', `/tasks/${encodeURIComponent(id)}`);
+  return { fetchOne, save, complete, remove, restore, createSeries, changeFuture, stopSeries };
 }

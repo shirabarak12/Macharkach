@@ -65,7 +65,7 @@ flowchart LR
     app.ts             # אבטחה, שגיאות וקובצי האפליקציה
     db.ts              # חיבור, טרנזקציה עם זהות המשתמש
     seed.ts            # חשבונות ונתוני הדגמה
-    routes/            # auth, data (פרופיל, משימות, קטגוריות, ניהול); בהמשך יומן, AI, Google וקבוצות
+    routes/            # auth, data (פרופיל, משימות, קטגוריות, יומן, ניהול); בהמשך AI, Google וקבוצות
   db/
     migrations/
     tests/
@@ -83,7 +83,7 @@ flowchart LR
 | S02 | /onboarding |
 | S03 | / |
 | S04, S05 | /tasks, /tasks/new, /tasks/:id |
-| S06, S10 | /calendar, /calendar/duplicate |
+| S06, S10 | /calendar, /calendar/new, /calendar/events/:id, /settings/availability; בהמשך /calendar/duplicate |
 | S07 | /brain-dump |
 | S08 | /planning |
 | S09 | /tasks/:id/postpone, וגם חלון לדחייה מרובה |
@@ -106,12 +106,12 @@ flowchart LR
 | private.sessions | token_hash, user_id, expires_at |
 | profiles | display_name, onboarding_done, adult_confirmed_at, terms_version, privacy_version |
 | preferences | timezone, address_form female/male/plural, theme light/dark/system, ai_enabled, morning_suggestion, reminder_enabled, life_areas, challenge |
-| availability | weekday, start_local, end_local, kind available/break |
+| availability | weekday, start_local, end_local, kind available/break/personal. אין הגדרה: אין הערות על שעות |
 | categories | user_id, name, color |
 | tasks | owner_id או list_id, title, description, category_id, status, urgency, due_date/due_at, scheduled_date, scheduled_start/end, duration_minutes, parent_id, recurrence_id, occurrence_key, occurrence_detached, completed_at, deleted_at |
 | recurrence_rules | frequency, repeat_interval, weekdays, month_day, start_date, until_date, max_count, timezone, template, generated_until, replaced_by, stopped_at |
 | task_history | event_type, old_schedule, new_schedule, local_day, operation_id, reversed_at |
-| calendar_events | user_id, title, start/end או תאריך יום שלם, timezone, source local/google, external_id |
+| calendar_events | user_id, title, description, category_id, ימים שלמים (start_date, end_date) או שעות (starts_at, ends_at), timezone, completed_at (סומן שקרה), version. source ו-external_id יתווספו בשלב של Google |
 | google_connections | user_id, state, selected_calendars, last_sync_at |
 | private.google_tokens | connection_id, encrypted_refresh_token |
 | brain_dumps, notes | טקסט, מצב, deleted_at |
@@ -169,7 +169,7 @@ flowchart LR
 | tasks | save, complete, delete, restore, search, subtasks, recurring (יצירה), recurrence (קריאה), recurrence/future, recurrence/stop |
 | postpone | preview, apply, undo |
 | duplicate | preview, apply |
-| calendar | events, event-save, event-delete, availability-save |
+| calendar | GET calendar?from&to (אירועים, משימות משובצות ופעמים עתידיות של משימות חוזרות), events/:id, events/save, events/:id/delete, GET/PUT availability. גרירת משימה משתמשת ב-tasks/save |
 | google | connect, callback, refresh, disconnect |
 | ai | extract, plan, breakdown, weekly-summary, approve, reject |
 | mood | save, history, delete |

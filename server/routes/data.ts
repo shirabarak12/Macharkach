@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { addressFormSchema, displayNameSchema, newUserSchema, passwordSchema, themeSchema } from '../../shared/contracts';
+import { availabilitySchema } from '../../shared/calendar';
 import { ruleSchema, templateSchema } from '../../shared/recurrence';
 import { asUser, type Db, type Tx } from '../db';
 import { HttpError } from '../errors';
@@ -53,6 +54,8 @@ const stopBody = z.strictObject({
   ruleVersion: versionField,
   save: z.strictObject({ fields: z.record(z.string(), z.unknown()), expectedVersion: versionField, operationId: z.uuid() }).nullable(),
 });
+const rangeQuery = z.object({ from: z.iso.date(), to: z.iso.date() });
+const eventDeleteBody = z.strictObject({ expectedVersion: versionField });
 const restoreBody = z.strictObject({ operationId: z.uuid() });
 
 /** Column names come from the strict schemas above, values are always parameters. */
@@ -193,6 +196,72 @@ export function dataRoutes(app: FastifyInstance, pool: Db) {
         await first(tx, 'select * from public.task_save($1, $2, $3, $4)', [id, JSON.stringify(b.save.fields), b.save.expectedVersion, b.save.operationId]);
       }
       await tx.query('select public.recurrence_stop($1, $2, $3)', [id, b.deleteThis, b.ruleVersion]);
+      return { ok: true };
+    });
+  });
+
+  // ---- Calendar ----
+  /** Everything between two local days, both included. */
+  app.get('/api/calendar', (req) => {
+    const { from, to } = rangeQuery.parse(req.query);
+    return run(req, async (tx, uid) => {
+      await tx.query('select public.recurrence_catch_up()');
+      const tz = (await first(tx, 'select timezone from public.preferences where user_id = $1', [uid])).timezone;
+      const range = [from, to, tz];
+      const events = await tx.query(
+        `select * from public.calendar_events
+         where (start_date <= $2::date and end_date >= $1::date)
+           or (starts_at < (($2::date + 1)::timestamp at time zone $3) and ends_at > ($1::date::timestamp at time zone $3))
+         order by coalesce(starts_at, start_date::timestamp at time zone $3), id`,
+        range,
+      );
+      const tasks = await tx.query(
+        `select t.*, ${TASK_EXTRAS} from public.tasks t
+         where t.deleted_at is null and t.parent_id is null
+           and (t.scheduled_date between $1::date and $2::date
+             or (t.scheduled_start < (($2::date + 1)::timestamp at time zone $3)
+               and coalesce(t.scheduled_end, t.scheduled_start + interval '30 minutes') > ($1::date::timestamp at time zone $3)))
+         order by coalesce(t.scheduled_start, t.scheduled_date::timestamp at time zone $3), t.id`,
+        range,
+      );
+      const planned = await tx.query('select * from public.recurrence_planned($1, $2)', [from, to]);
+      return { events: events.rows, tasks: tasks.rows, planned: planned.rows };
+    });
+  });
+  app.get('/api/events/:id', (req) => {
+    const { id } = idParams.parse(req.params);
+    return run(req, (tx) => first(tx, 'select * from public.calendar_events where id = $1', [id]));
+  });
+  app.post('/api/events/save', (req) => {
+    const b = saveBody.parse(req.body);
+    return run(req, (tx) =>
+      first(tx, 'select * from public.event_save($1, $2, $3, $4)', [b.id, JSON.stringify(b.fields), b.expectedVersion, b.operationId]),
+    );
+  });
+  app.post('/api/events/:id/delete', (req) => {
+    const { id } = idParams.parse(req.params);
+    const b = eventDeleteBody.parse(req.body);
+    return run(req, async (tx) => {
+      await tx.query('select public.event_delete($1, $2)', [id, b.expectedVersion]);
+      return { ok: true };
+    });
+  });
+  app.get('/api/availability', (req) =>
+    run(
+      req,
+      async (tx) =>
+        (
+          await tx.query(
+            `select weekday, kind, to_char(start_local, 'HH24:MI') as start, to_char(end_local, 'HH24:MI') as "end"
+             from public.availability order by weekday, start_local`,
+          )
+        ).rows,
+    ),
+  );
+  app.put('/api/availability', (req) => {
+    const rows = availabilitySchema.parse(req.body);
+    return run(req, async (tx) => {
+      await tx.query('select public.availability_save($1)', [JSON.stringify(rows)]);
       return { ok: true };
     });
   });

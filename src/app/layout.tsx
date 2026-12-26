@@ -1,15 +1,16 @@
 import { NavLink, Outlet } from 'react-router-dom';
-import { House, ListChecks, Settings } from 'lucide-react';
+import { CalendarDays, House, ListChecks, Settings } from 'lucide-react';
 import type { ComponentType } from 'react';
 import { cn } from '@/lib/cn';
 import { OfflineBanner } from '@/pwa/offline-banner';
 
 // Only screens that exist are in the navigation (no dead buttons, PRD 1.4).
-// Calendar and shared lists join here in later milestones.
+// Shared lists join here in a later milestone.
 type NavItem = { to: string; label: string; icon: ComponentType<{ className?: string; 'aria-hidden'?: boolean }>; end?: boolean };
 const NAV: NavItem[] = [
   { to: '/', label: 'בית', icon: House, end: true },
   { to: '/tasks', label: 'משימות', icon: ListChecks },
+  { to: '/calendar', label: 'יומן', icon: CalendarDays },
   { to: '/settings', label: 'הגדרות', icon: Settings },
 ];
 

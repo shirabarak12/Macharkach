@@ -5,6 +5,10 @@ export const queryKeys = {
   categories: (userId: string) => ['user', userId, 'categories'] as const,
   tasks: (userId: string) => ['user', userId, 'tasks'] as const,
   taskList: (userId: string, filters: object) => ['user', userId, 'tasks', 'list', filters] as const,
+  /** Under "tasks": a change of a task or an event refreshes both the lists and the calendar. */
+  calendar: (userId: string, from: string, to: string) => ['user', userId, 'tasks', 'calendar', from, to] as const,
+  event: (userId: string, id: string) => ['user', userId, 'tasks', 'event', id] as const,
+  availability: (userId: string) => ['user', userId, 'availability'] as const,
   managedUsers: (userId: string) => ['user', userId, 'managed-users'] as const,
   subtasks: (userId: string, id: string) => ['user', userId, 'tasks', 'subtasks', id] as const,
   recurrence: (userId: string, id: string) => ['user', userId, 'tasks', 'recurrence', id] as const,
