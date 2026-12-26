@@ -218,7 +218,7 @@ export function classifyTaskError(error: unknown): TaskErrorKind {
   if (code === 'MK404') return 'not_found';
   if (code === 'MK400' || code === 'MK422' || code === '23514' || code === '22007' || code === '22008' || code === '23505')
     return 'invalid';
-  if (/fetch|network/i.test(message)) return 'network';
+  if (code === 'server_unreachable' || /fetch|network/i.test(message)) return 'network';
   return 'unknown';
 }
 
@@ -227,6 +227,6 @@ export const TASK_ERROR_TEXT: Record<TaskErrorKind, string> = {
   order: 'התאריך החדש מוקדם מדי: הוא לפני הפעם הקודמת של המשימה הזאת, או באותו יום. יש לבחור תאריך מאוחר יותר.',
   not_found: 'המשימה לא נמצאה. ייתכן שנמחקה.',
   invalid: 'חלק מהפרטים לא תקינים. כדאי לבדוק ולנסות שוב.',
-  network: 'אין חיבור לשרת. השינוי לא נשמר; אפשר לנסות שוב.',
+  network: 'השינוי עוד לא נשמר. אפשר לנסות שוב בעוד כמה שניות.',
   unknown: 'לא הצלחנו לשמור. השינוי לא נשמר; אפשר לנסות שוב.',
 };

@@ -104,5 +104,6 @@ describe('errors', () => {
     expect(classifyTaskError({ code: 'MK409', message: 'task changed elsewhere' })).toBe('conflict');
     expect(classifyTaskError({ code: 'MK404' })).toBe('not_found');
     expect(classifyTaskError({ message: 'Failed to fetch' })).toBe('network');
+    expect(classifyTaskError({ code: 'server_unreachable' })).toBe('network');
   });
 });
