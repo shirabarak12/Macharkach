@@ -10,6 +10,8 @@ import { ChoiceDialog, ConfirmDialog } from '@/components/ui/dialog';
 import { ErrorNotice, Loading } from '@/components/ui/status';
 import { useToast } from '@/components/ui/toast';
 import { useCategories } from '@/features/categories/api';
+import { useBack } from '@/features/calendar/links';
+import { TimeWarnings } from '@/features/calendar/time-warnings';
 import type { Task } from '@/lib/types';
 import { cn } from '@/lib/cn';
 import {
@@ -27,6 +29,8 @@ import {
   type TaskErrorKind,
   type TaskForm,
 } from '@shared/tasks';
+import { DEFAULT_TASK_MINUTES, addMinutes, type CalendarItem } from '@shared/calendar';
+import { isValidDay, isValidTime } from '@shared/zoned';
 import {
   dayOfWeek,
   followDay,
@@ -49,10 +53,11 @@ import { useUnsaved } from './use-unsaved';
 const DETAIL_FIELDS = ['description', 'dueDate', 'dueTime', 'durationMinutes', 'urgency', 'status'] as const;
 
 function BackToTasks() {
+  const back = useBack();
   return (
-    <Link to="/tasks" className="inline-flex items-center gap-s1 min-h-touch no-underline text-text font-bold w-fit">
+    <Link to={back.to} className="inline-flex items-center gap-s1 min-h-touch no-underline text-text font-bold w-fit">
       <ChevronRight className="size-5" aria-hidden={true} />
-      חזרה למשימות
+      {back.label}
     </Link>
   );
 }
@@ -99,6 +104,7 @@ function TaskEditor({ task, series }: { task: Task | null; series: RecurrenceInf
   const m = useTaskMutations();
   const toast = useToast();
   const navigate = useNavigate();
+  const back = useBack();
   const [errorKind, setErrorKind] = useState<TaskErrorKind | null>(null);
   const latest = useTask(task?.id);
   const latestSeries = useRecurrence(task?.id, Boolean(task?.recurrence_id));
@@ -110,7 +116,7 @@ function TaskEditor({ task, series }: { task: Task | null; series: RecurrenceInf
   const initial = base.task ? taskToForm(base.task, tz) : emptyTaskForm;
   const form = useForm<TaskForm>({ resolver: zodResolver(taskFormSchema), defaultValues: initial });
   const { errors, isSubmitting, isDirty } = form.formState;
-  const date = useWatch({ control: form.control, name: 'scheduledDate' });
+  const [date, time, minutes, status] = useWatch({ control: form.control, name: ['scheduledDate', 'scheduledTime', 'durationMinutes', 'status'] });
   const [repeat, setRepeat] = useState<Repeat>(() => repeatOf(series, initial.scheduledDate));
   const [repeatErrors, setRepeatErrors] = useState<RecurrenceErrors>({});
   const [subtasks, setSubtasks] = useState<string[]>([]);
@@ -118,6 +124,13 @@ function TaskEditor({ task, series }: { task: Task | null; series: RecurrenceInf
   const [details, setDetails] = useState(() => hasDetails(initial) || Boolean(series?.active || task?.subtasks_total));
   const [ask, setAsk] = useState<'save' | 'stop' | 'delete' | null>(null);
   const [lastScope, setLastScope] = useState<Scope>('this');
+
+  // The task as it would appear in the calendar, for a word about what else is at that time.
+  const at = `${date}T${time}`;
+  const draft: CalendarItem | null =
+    isValidDay(date) && isValidTime(time) && !isSubtask
+      ? { key: `task:${task?.id ?? ''}`, kind: 'task', title: '', categoryId: null, done: status === 'completed', allDay: false, start: at, end: addMinutes(at, minutes || DEFAULT_TASK_MINUTES) }
+      : null;
 
   // An occurrence that was moved on its own still belongs to its original day in the series.
   const startOf = (day: string) => (active && base.task?.occurrence_key && day === initial.scheduledDate ? base.task.occurrence_key : day);
@@ -184,7 +197,7 @@ function TaskEditor({ task, series }: { task: Task | null; series: RecurrenceInf
       }
       toast.show({ text: task ? 'המשימה נשמרה.' : 'המשימה נוספה.' });
       unsaved.release();
-      navigate('/tasks');
+      navigate(back.to);
     } catch (e) {
       setErrorKind(classifyTaskError(e));
     }
@@ -256,7 +269,7 @@ function TaskEditor({ task, series }: { task: Task | null; series: RecurrenceInf
         });
       }
       unsaved.release();
-      navigate('/tasks');
+      navigate(back.to);
     } catch (e) {
       setErrorKind(classifyTaskError(e));
     }
@@ -275,6 +288,7 @@ function TaskEditor({ task, series }: { task: Task | null; series: RecurrenceInf
             <TextField label="שעה (לא חובה)" type="time" error={errors.scheduledTime?.message} {...form.register('scheduledTime')} />
           </div>
         </fieldset>
+        <TimeWarnings item={draft} />
 
         <Controller
           control={form.control}
@@ -395,7 +409,7 @@ function TaskEditor({ task, series }: { task: Task | null; series: RecurrenceInf
           <Button type="submit" variant="primary" loading={isSubmitting || m.changeFuture.isPending || m.save.isPending}>
             שמירה
           </Button>
-          <Link to="/tasks" className={buttonClasses('outline')}>
+          <Link to={back.to} className={buttonClasses('outline')}>
             ביטול
           </Link>
           {task && (

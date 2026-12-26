@@ -4,11 +4,17 @@ import { Button } from '@/components/ui/button';
 import { DialogShell } from '@/components/ui/dialog';
 import { useSay } from '@/features/profile/use-say';
 
+const TEXT = {
+  task: { title: { one: 'עוד לא שמרת את המשימה', plural: 'עוד לא שמרתם את המשימה' }, save: 'שמירת המשימה' },
+  event: { title: { one: 'עוד לא שמרת את האירוע', plural: 'עוד לא שמרתם את האירוע' }, save: 'שמירת האירוע' },
+  hours: { title: { one: 'עוד לא שמרת את השעות', plural: 'עוד לא שמרתם את השעות' }, save: 'שמירת השעות' },
+} as const;
+
 /**
- * Asks before leaving a task that was written but not saved. Closing or reloading the tab shows the browser's own question.
+ * Asks before leaving something that was written but not saved. Closing or reloading the tab shows the browser's own question.
  * Call `release()` right before leaving on purpose, e.g. after saving.
  */
-export function useUnsaved(dirty: boolean, onSave: () => void) {
+export function useUnsaved(dirty: boolean, onSave: () => void, what: keyof typeof TEXT = 'task') {
   const say = useSay();
   const released = useRef(false);
   const blocker = useBlocker(
@@ -26,7 +32,7 @@ export function useUnsaved(dirty: boolean, onSave: () => void) {
 
   const stay = () => blocker.reset?.();
   const dialog = (
-    <DialogShell open={blocker.state === 'blocked'} title={say({ one: 'עוד לא שמרת את המשימה', plural: 'עוד לא שמרתם את המשימה' })} onCancel={stay}>
+    <DialogShell open={blocker.state === 'blocked'} title={say(TEXT[what].title)} onCancel={stay}>
       <p className="m-0 mb-s4">ביציאה בלי שמירה, מה שנכתב כאן יימחק.</p>
       <div className="grid gap-s2">
         <Button
@@ -36,7 +42,7 @@ export function useUnsaved(dirty: boolean, onSave: () => void) {
             onSave();
           }}
         >
-          שמירת המשימה
+          {TEXT[what].save}
         </Button>
         <Button variant="outline" onClick={stay}>
           להמשיך לכתוב

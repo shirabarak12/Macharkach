@@ -774,6 +774,94 @@ try {
     for (const [sql, params] of calls) await expectError(sql, params, /permission denied/);
   });
 
+  // ------------------------------------------------------------------ Stage 4: calendar
+  const event = async (f, id = null, version = null, opId = op()) =>
+    (await db.query('select * from public.event_save($1, $2, $3, $4)', [id, JSON.stringify({ title: 'פגישה', timezone: 'Asia/Jerusalem', ...f }), version, opId])).rows[0];
+  const eventError = (f, re, id = null, version = null) =>
+    expectError('select public.event_save($1, $2, $3, $4)', [id, JSON.stringify({ title: 'פגישה', timezone: 'Asia/Jerusalem', ...f }), version, op()], re);
+
+  await test('events: create once, change with the right version, delete', async () => {
+    await setupUsers();
+    await as(userA);
+    const day = await today(1);
+    const f = { starts_at: `${day}T20:00Z`, ends_at: `${await today(2)}T01:00Z` };
+    const opId = op();
+    const e = await event(f, null, null, opId);
+    assert.equal((await event(f, null, null, opId)).id, e.id);
+    assert.equal((await db.query('select 1 from public.calendar_events')).rowCount, 1);
+    const whole = await event({ start_date: day, end_date: day }, e.id, e.version);
+    assert.equal(whole.starts_at, null);
+    await eventError(f, /changed elsewhere/, e.id, e.version);
+    await expectError('select public.event_delete($1, $2)', [e.id, e.version], /changed elsewhere/);
+    await db.query('select public.event_delete($1, $2)', [e.id, whole.version]);
+    await db.query('select public.event_delete($1, $2)', [e.id, whole.version]);
+    assert.equal((await db.query('select 1 from public.calendar_events')).rowCount, 0);
+  });
+
+  await test('events: the end follows the start, hours or days, and nothing new in the past', async () => {
+    await setupUsers();
+    await as(userA);
+    const [day, next, before] = [await today(1), await today(2), await today(-1)];
+    await eventError({ starts_at: `${next}T10:00Z`, ends_at: `${day}T10:00Z` }, /events_order/);
+    await eventError({ start_date: next, end_date: day }, /events_order/);
+    await eventError({ start_date: day, end_date: next, starts_at: `${day}T10:00Z` }, /events_days_or_hours/);
+    await eventError({ start_date: day }, /events_days_or_hours/);
+    await eventError({ start_date: before, end_date: day }, /in the past/);
+    const e = await event({ start_date: day, end_date: day });
+    await asAdmin();
+    await db.query('update public.calendar_events set start_date = $1 where id = $2', [before, e.id]);
+    await as(userA);
+    const kept = await event({ title: 'שם אחר', start_date: before, end_date: day }, e.id, Number(e.version) + 1);
+    assert.equal(kept.title, 'שם אחר');
+  });
+
+  await test("events and available hours of another user are out of reach", async () => {
+    await setupUsers();
+    await as(userA);
+    const day = await today(1);
+    const e = await event({ start_date: day, end_date: day });
+    const hours = JSON.stringify([{ weekday: 0, kind: 'available', start: '09:00', end: '17:00' }, { weekday: 0, kind: 'break', start: '12:00', end: '13:00' }]);
+    await db.query('select public.availability_save($1)', [hours]);
+    await db.query('select public.availability_save($1)', [hours]); // replaces, never adds
+    assert.equal((await db.query('select 1 from public.availability')).rowCount, 2);
+    await expectError(`insert into public.availability values ($1, 1, 'break', '09:00', '10:00')`, [userA], /permission denied/);
+    await expectError('delete from public.calendar_events', [], /permission denied/);
+    await as(userB);
+    assert.equal((await db.query('select 1 from public.calendar_events')).rowCount, 0);
+    assert.equal((await db.query('select 1 from public.availability')).rowCount, 0);
+    await eventError({ start_date: day, end_date: day }, /event not found/, e.id, e.version);
+    await db.query('select public.event_delete($1, $2)', [e.id, e.version]).catch(() => undefined);
+    await asAdmin();
+    assert.equal((await db.query('select 1 from public.calendar_events where id = $1', [e.id])).rowCount, 1);
+    await asAnon();
+    await expectError('select public.availability_save($1)', ['[]'], /permission denied/);
+  });
+
+  await test('events: a deleted category leaves them in the general one', async () => {
+    await setupUsers();
+    await as(userA);
+    const day = await today(1);
+    const own = (await db.query(`select id from public.categories where not is_default_general limit 1`)).rows[0].id;
+    const e = await event({ start_date: day, end_date: day, category_id: own });
+    await db.query('select public.category_delete($1)', [own]);
+    const { rows } = await db.query('select c.is_default_general as g from public.calendar_events e join public.categories c on c.id = e.category_id where e.id = $1', [e.id]);
+    assert.deepEqual(rows, [{ g: true }]);
+  });
+
+  await test('recurrence: later times are planned in the calendar without repeating existing tasks', async () => {
+    await setupUsers();
+    await as(userA);
+    const start = await today();
+    await repeat(rule(start, { count: 10 }), { time: '18:00', duration_minutes: 60 });
+    const existing = (await db.query('select count(*)::int as n from public.tasks where recurrence_id is not null')).rows[0].n;
+    const { rows } = await db.query('select * from public.recurrence_planned($1, $2)', [start, await today(30)]);
+    assert.equal(rows.length + existing, 10);
+    assert.equal(rows[0].title, 'ספורט');
+    assert.ok(rows.every((r) => r.start_time.startsWith('18:00') && r.duration_minutes === 60 && r.task_id));
+    await as(userB);
+    assert.equal((await db.query('select * from public.recurrence_planned($1, $2)', [start, await today(30)])).rowCount, 0);
+  });
+
   await test('admin lists, adds, blocks and resets; blocking and reset end the sessions', async () => {
     await setupAdmin();
     const session = () => db.query(`insert into private.sessions (token_hash, user_id, expires_at) values ('t', $1, now() + interval '1 day')`, [userA]);
