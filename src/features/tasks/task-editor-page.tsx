@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { Controller, useForm } from 'react-hook-form';
+import { Controller, useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import { Button, buttonClasses } from '@/components/ui/button';
 import { TextField } from '@/components/ui/field';
 import { SelectField } from '@/components/ui/select';
+import { ChoiceDialog, ConfirmDialog } from '@/components/ui/dialog';
 import { ErrorNotice, Loading } from '@/components/ui/status';
 import { useToast } from '@/components/ui/toast';
 import { useCategories } from '@/features/categories/api';
@@ -13,19 +14,37 @@ import type { Task } from '@/lib/types';
 import { cn } from '@/lib/cn';
 import {
   LEVELS,
+  PAST_DATE_TEXT,
   TASK_ERROR_TEXT,
   TASK_STATUSES,
   classifyTaskError,
   emptyTaskForm,
   formToFields,
   hasDetails,
+  pastDates,
   taskFormSchema,
   taskToForm,
   type TaskErrorKind,
   type TaskForm,
 } from '@shared/tasks';
-import { useTask, useTaskMutations } from './api';
+import {
+  dayOfWeek,
+  followDay,
+  formToRule,
+  formToTemplate,
+  infoToForm,
+  noRecurrence,
+  recurrenceErrors,
+  sameRecurrence,
+  type RecurrenceErrors,
+  type RecurrenceForm,
+  type RecurrenceInfo,
+} from '@shared/recurrence';
+import { useRecurrence, useTask, useTaskMutations } from './api';
+import { RecurrenceSection } from './recurrence-section';
+import { DraftSubtasks, SubtasksSection, newSubtask } from './subtasks-section';
 import { useToday } from './use-today';
+import { useUnsaved } from './use-unsaved';
 
 const DETAIL_FIELDS = ['description', 'dueDate', 'dueTime', 'durationMinutes', 'urgency', 'status'] as const;
 
@@ -42,13 +61,15 @@ function BackToTasks() {
 export function TaskEditorPage() {
   const { id } = useParams();
   const task = useTask(id);
-  if (!id) return <TaskEditor task={null} />;
-  if (task.isPending) return <Loading label="טוען משימה…" />;
-  if (task.isError)
+  const repeats = Boolean(task.data?.recurrence_id);
+  const series = useRecurrence(id, repeats);
+  if (!id) return <TaskEditor task={null} series={null} />;
+  if (task.isPending || (repeats && series.isPending)) return <Loading label="טוען משימה…" />;
+  if (task.isError || series.isError)
     return (
       <div className="grid gap-s4 max-w-[640px]">
         <BackToTasks />
-        <ErrorNotice onRetry={() => void task.refetch()}>לא הצלחנו לטעון את המשימה.</ErrorNotice>
+        <ErrorNotice onRetry={() => void (task.isError ? task : series).refetch()}>לא הצלחנו לטעון את המשימה.</ErrorNotice>
       </div>
     );
   if (!task.data)
@@ -58,78 +79,183 @@ export function TaskEditorPage() {
         <ErrorNotice>המשימה לא נמצאה. ייתכן שנמחקה.</ErrorNotice>
       </div>
     );
-  return <TaskEditor key={task.data.id} task={task.data} />;
+  return <TaskEditor key={task.data.id} task={task.data} series={series.data ?? null} />;
 }
 
-function TaskEditor({ task }: { task: Task | null }) {
-  const { tz } = useToday();
+/** What a save or a deletion is about: this occurrence, or this one and all the following ones. */
+type Scope = 'this' | 'future' | 'stop';
+const SCOPES = [
+  { id: 'this', label: 'רק הפעם הזאת' },
+  { id: 'future', label: 'הפעם הזאת וכל הבאות' },
+] as const;
+/** The recurrence as edited, and the date it was edited for: a weekly task follows a change of its date. */
+type Repeat = { form: RecurrenceForm; day: string };
+
+const repeatOf = (series: RecurrenceInfo | null, day: string): Repeat => ({ form: series?.active ? infoToForm(series) : noRecurrence, day });
+
+function TaskEditor({ task, series }: { task: Task | null; series: RecurrenceInfo | null }) {
+  const { tz, today } = useToday();
   const categories = useCategories();
   const m = useTaskMutations();
   const toast = useToast();
   const navigate = useNavigate();
   const [errorKind, setErrorKind] = useState<TaskErrorKind | null>(null);
   const latest = useTask(task?.id);
-  const [baseVersion, setBaseVersion] = useState<number | null>(task?.version ?? null);
+  const latestSeries = useRecurrence(task?.id, Boolean(task?.recurrence_id));
+  // What this screen started from. Later changes elsewhere are a conflict, not a silent refresh.
+  const [base, setBase] = useState({ task, series });
+  const active = base.series?.active ? base.series : null;
+  const isSubtask = Boolean(task?.parent_id);
 
-  const initial = task ? taskToForm(task, tz) : emptyTaskForm;
+  const initial = base.task ? taskToForm(base.task, tz) : emptyTaskForm;
   const form = useForm<TaskForm>({ resolver: zodResolver(taskFormSchema), defaultValues: initial });
-  const [details, setDetails] = useState(() => hasDetails(initial));
-  const { errors, isSubmitting } = form.formState;
+  const { errors, isSubmitting, isDirty } = form.formState;
+  const date = useWatch({ control: form.control, name: 'scheduledDate' });
+  const [repeat, setRepeat] = useState<Repeat>(() => repeatOf(series, initial.scheduledDate));
+  const [repeatErrors, setRepeatErrors] = useState<RecurrenceErrors>({});
+  const [subtasks, setSubtasks] = useState<string[]>([]);
+  const [subtaskText, setSubtaskText] = useState('');
+  const [details, setDetails] = useState(() => hasDetails(initial) || Boolean(series?.active || task?.subtasks_total));
+  const [ask, setAsk] = useState<'save' | 'stop' | 'delete' | null>(null);
+  const [lastScope, setLastScope] = useState<Scope>('this');
+
+  // An occurrence that was moved on its own still belongs to its original day in the series.
+  const startOf = (day: string) => (active && base.task?.occurrence_key && day === initial.scheduledDate ? base.task.occurrence_key : day);
+  const start = startOf(date);
+  const monthDay = active?.month_day && start === base.task?.occurrence_key ? active.month_day : Number(start.slice(8));
+  const recurrence = followDay(repeat.form, repeat.day, date);
+  const recurrenceChanged = active !== null && !sameRecurrence(repeat.form, infoToForm(active));
 
   useEffect(() => {
     form.setFocus('title');
   }, [form]);
 
-  const submitWith = (expectedVersion: number | null) =>
-    form.handleSubmit(async (values) => {
+  const changeRecurrence = (next: RecurrenceForm) => {
+    // A task that repeats needs a first day; today is a good start.
+    const day = next.frequency && !date ? today : date;
+    if (day !== date) form.setValue('scheduledDate', day, { shouldValidate: true, shouldDirty: true });
+    const needsWeekday = next.frequency === 'weekly' && recurrence.frequency !== 'weekly' && !next.weekdays.length;
+    setRepeat({ form: needsWeekday ? { ...next, weekdays: [dayOfWeek(day)] } : next, day });
+    setRepeatErrors({});
+  };
+
+  // A mistake inside the closed section must be seen.
+  const onInvalid = (invalid: Partial<Record<keyof TaskForm, unknown>>) => {
+    if (DETAIL_FIELDS.some((name) => invalid[name])) setDetails(true);
+  };
+
+  /** True when a series can start or go on from this form. */
+  const seriesIsValid = (values: TaskForm) => {
+    const day = values.scheduledDate;
+    const tooEarly = !active && day < today;
+    if (!day || tooEarly) {
+      form.setError('scheduledDate', { message: day ? 'משימה חוזרת מתחילה היום או אחר כך' : 'למשימה חוזרת צריך תאריך' }, { shouldFocus: true });
+      return false;
+    }
+    const found = recurrenceErrors(recurrence, startOf(day));
+    setRepeatErrors(found);
+    if (Object.keys(found).length) setDetails(true);
+    return !Object.keys(found).length;
+  };
+
+  const save = async (values: TaskForm, scope: Scope, from = base) => {
+    setAsk(null);
     setErrorKind(null);
+    setLastScope(scope);
+    const id = task?.id ?? null;
+    const version = from.task?.version ?? null;
+    const typed = subtaskText.trim();
     try {
-      await m.save.mutateAsync({
-        id: task?.id ?? null,
-        fields: formToFields(values, tz),
-        expectedVersion,
-      });
+      if (id && typed) {
+        await m.save.mutateAsync({ id: null, fields: newSubtask(id, typed, tz), expectedVersion: null });
+        setSubtaskText('');
+      }
+      const drafts = id ? [] : [...subtasks, ...(typed ? [typed] : [])];
+      const fields = formToFields(values, tz);
+      const rule = formToRule(recurrence, startOf(values.scheduledDate));
+      if (id && version && from.series && scope === 'stop') {
+        await m.stopSeries.mutateAsync({ id, ruleVersion: from.series.version, deleteThis: false, save: { fields, expectedVersion: version } });
+      } else if (id && version && from.series && scope === 'future' && rule) {
+        await m.changeFuture.mutateAsync({ id, rule, template: formToTemplate(values), expectedVersion: version, ruleVersion: from.series.version });
+      } else if (!active && rule) {
+        await m.createSeries.mutateAsync({ id, rule, template: formToTemplate(values, drafts), expectedVersion: version });
+      } else {
+        await m.save.mutateAsync({ id, fields: drafts.length ? { ...fields, subtasks: drafts } : fields, expectedVersion: version });
+      }
       toast.show({ text: task ? 'המשימה נשמרה.' : 'המשימה נוספה.' });
+      unsaved.release();
       navigate('/tasks');
     } catch (e) {
       setErrorKind(classifyTaskError(e));
     }
-  }, (invalid) => {
-    // A mistake inside the closed section must be seen.
-    if (DETAIL_FIELDS.some((name) => invalid[name])) setDetails(true);
-  });
-  const onSubmit = submitWith(baseVersion);
+  };
+
+  const onSubmit = form.handleSubmit(async (values) => {
+    const past = pastDates(values, initial, today);
+    for (const field of past) form.setError(field, { message: PAST_DATE_TEXT }, { shouldFocus: field === past[0] });
+    if (past.includes('dueDate')) setDetails(true);
+    if (past.length) return;
+    if (recurrence.frequency && (!active || recurrenceChanged) && !seriesIsValid(values)) return;
+    if (!active) return save(values, 'this');
+    if (!recurrence.frequency) return setAsk('stop');
+    // The status is always of one occurrence, so a change of it alone needs no question.
+    const onlyStatus = JSON.stringify({ ...values, status: '' }) === JSON.stringify({ ...initial, status: '' });
+    if (onlyStatus && !recurrenceChanged) return save(values, 'this');
+    setAsk('save');
+  }, onInvalid);
+
+  const repeatDirty = !sameRecurrence(repeat.form, active ? infoToForm(active) : noRecurrence);
+  const unsaved = useUnsaved(isDirty || repeatDirty || subtasks.length > 0 || subtaskText.trim() !== '', () => void onSubmit());
+
+  const chooseSave = (scope: 'this' | 'future') => {
+    const values = form.getValues();
+    if (scope === 'future' && !seriesIsValid(values)) return setAsk(null);
+    void save(values, scope);
+  };
 
   // Conflict: show what is on the server; the user decides. Nothing is overwritten silently.
-  const loadLatest = async () => {
+  const fetchLatest = async () => {
     const fresh = await latest.refetch();
-    if (fresh.data) {
-      setBaseVersion(fresh.data.version);
-      const values = taskToForm(fresh.data, tz);
-      form.reset(values);
-      setDetails(hasDetails(values));
-      setErrorKind(null);
-      toast.show({ text: 'נטענה הגרסה העדכנית של המשימה.' });
-    }
+    if (!fresh.data) return null;
+    const rule = fresh.data.recurrence_id ? await latestSeries.refetch() : null;
+    return { task: fresh.data, series: rule?.data ?? null };
+  };
+  const loadLatest = async () => {
+    const fresh = await fetchLatest();
+    if (!fresh) return;
+    setBase(fresh);
+    const values = taskToForm(fresh.task, tz);
+    form.reset(values);
+    setRepeat(repeatOf(fresh.series, values.scheduledDate));
+    setDetails(hasDetails(values) || Boolean(fresh.series?.active || fresh.task.subtasks_total));
+    setErrorKind(null);
+    toast.show({ text: 'נטענה הגרסה העדכנית של המשימה.' });
   };
   const keepMine = async () => {
-    const fresh = await latest.refetch();
-    if (fresh.data) {
-      setBaseVersion(fresh.data.version);
-      setErrorKind(null);
-      await submitWith(fresh.data.version)();
-    }
+    const fresh = await fetchLatest();
+    if (!fresh) return;
+    // The series itself ended or was replaced meanwhile: there is nothing left to change it from here.
+    if (lastScope !== 'this' && !fresh.series?.active) return loadLatest();
+    await form.handleSubmit((values) => save(values, lastScope, fresh), onInvalid)();
   };
 
-  const remove = async () => {
-    if (!task) return;
+  const remove = async (scope: 'this' | 'future') => {
+    setAsk(null);
+    if (!base.task) return;
+    const { id } = base.task;
     try {
-      await m.remove.mutateAsync({ ...task, version: baseVersion ?? task.version });
-      toast.show({
-        text: 'המשימה הועברה לסל המחזור.',
-        actionLabel: 'ביטול',
-        onAction: () => m.restore.mutate(task.id, { onSuccess: () => toast.show({ text: 'המשימה הוחזרה.' }) }),
-      });
+      if (scope === 'future' && active) {
+        await m.stopSeries.mutateAsync({ id, ruleVersion: active.version, deleteThis: true });
+        toast.show({ text: 'הפעם הזאת והפעמים הבאות הועברו לסל המחזור.' });
+      } else {
+        await m.remove.mutateAsync(base.task);
+        toast.show({
+          text: 'המשימה הועברה לסל המחזור.',
+          actionLabel: 'ביטול',
+          onAction: () => m.restore.mutate(id, { onSuccess: () => toast.show({ text: 'המשימה הוחזרה.' }) }),
+        });
+      }
+      unsaved.release();
       navigate('/tasks');
     } catch (e) {
       setErrorKind(classifyTaskError(e));
@@ -145,7 +271,7 @@ function TaskEditor({ task }: { task: Task | null }) {
         <fieldset className="border-0 p-0 m-0 min-w-0">
           <legend className="sr-only">מתי</legend>
           <div className="grid grid-cols-2 gap-s3">
-            <TextField label="מתי" type="date" error={errors.scheduledDate?.message} {...form.register('scheduledDate')} />
+            <TextField label="מתי" type="date" min={today} error={errors.scheduledDate?.message} {...form.register('scheduledDate')} />
             <TextField label="שעה (לא חובה)" type="time" error={errors.scheduledTime?.message} {...form.register('scheduledTime')} />
           </div>
         </fieldset>
@@ -189,7 +315,7 @@ function TaskEditor({ task }: { task: Task | null }) {
           <fieldset className="grid gap-s3 border border-divider rounded-lg p-s4 m-0 min-w-0">
             <legend className="font-bold px-s1">חייב להסתיים עד</legend>
             <div className="grid grid-cols-2 gap-s3">
-              <TextField label="תאריך" type="date" error={errors.dueDate?.message} {...form.register('dueDate')} />
+              <TextField label="תאריך" type="date" min={today} error={errors.dueDate?.message} {...form.register('dueDate')} />
               <TextField label="שעה" type="time" error={errors.dueTime?.message} {...form.register('dueTime')} />
             </div>
             <p className="m-0 text-sm text-secondary">שינוי של ״מתי״ לא משנה את המועד הזה.</p>
@@ -236,6 +362,17 @@ function TaskEditor({ task }: { task: Task | null }) {
               ))}
             </SelectField>
           </div>
+
+          {!isSubtask && (
+            <>
+              {task ? (
+                <SubtasksSection taskId={task.id} tz={tz} text={subtaskText} onText={setSubtaskText} />
+              ) : (
+                <DraftSubtasks titles={subtasks} onTitles={setSubtasks} text={subtaskText} onText={setSubtaskText} />
+              )}
+              <RecurrenceSection value={recurrence} onChange={changeRecurrence} start={start} monthDay={monthDay} errors={repeatErrors} />
+            </>
+          )}
         </div>
 
         {errorKind && (
@@ -255,19 +392,44 @@ function TaskEditor({ task }: { task: Task | null }) {
         )}
 
         <div className="flex flex-wrap gap-s2">
-          <Button type="submit" variant="primary" loading={isSubmitting}>
+          <Button type="submit" variant="primary" loading={isSubmitting || m.changeFuture.isPending || m.save.isPending}>
             שמירה
           </Button>
           <Link to="/tasks" className={buttonClasses('outline')}>
             ביטול
           </Link>
           {task && (
-            <Button variant="danger" className="ms-auto" loading={m.remove.isPending} onClick={() => void remove()}>
+            <Button variant="danger" className="ms-auto" loading={m.remove.isPending} onClick={() => (active ? setAsk('delete') : void remove('this'))}>
               מחיקה
             </Button>
           )}
         </div>
       </form>
+
+      {unsaved.dialog}
+      <ChoiceDialog
+        open={ask === 'save'}
+        title="המשימה הזאת חוזרת. מה לשנות?"
+        choices={recurrenceChanged ? SCOPES.slice(1) : SCOPES}
+        onChoose={chooseSave}
+        onCancel={() => setAsk(null)}
+      >
+        <p className="m-0">
+          {recurrenceChanged ? 'שינוי של החזרה חל על הפעם הזאת ועל כל הפעמים הבאות.' : 'פעמים שהושלמו או ששונו בנפרד יישארו כמו שהן.'}
+        </p>
+      </ChoiceDialog>
+      <ChoiceDialog open={ask === 'delete'} title="המשימה הזאת חוזרת. מה למחוק?" choices={SCOPES} danger onChoose={(scope) => void remove(scope)} onCancel={() => setAsk(null)}>
+        <p className="m-0">אפשר לשחזר מסל המחזור במשך 30 יום.</p>
+      </ChoiceDialog>
+      <ConfirmDialog
+        open={ask === 'stop'}
+        title="להפסיק את החזרה?"
+        confirmLabel="הפסקת החזרה"
+        onConfirm={() => void save(form.getValues(), 'stop')}
+        onCancel={() => setAsk(null)}
+      >
+        <p className="m-0">המשימה הזאת תישאר. הפעמים הבאות שעוד לא הושלמו יעברו לסל המחזור.</p>
+      </ConfirmDialog>
     </div>
   );
 }

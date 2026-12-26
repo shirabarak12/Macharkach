@@ -15,7 +15,7 @@ export function authErrorMessage(action: AuthAction, error: unknown): string {
     return 'היו יותר מדי ניסיונות. אפשר לנסות שוב בעוד כמה דקות.';
   }
   if (code === 'server_unreachable') {
-    return 'אין תקשורת עם השרת. כדאי לבדוק שהמערכת פועלת ב-Docker ולנסות שוב.';
+    return 'עוד רגע מתחברים. הפרטים שכתבת נשארו כאן, ואפשר ללחוץ שוב בעוד כמה שניות.';
   }
   return GENERIC[action];
 }

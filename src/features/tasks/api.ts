@@ -4,6 +4,7 @@ import { queryKeys } from '@/lib/query-keys';
 import { newOperationId } from '@/lib/operation-id';
 import { useAuth } from '@/app/auth-context';
 import type { Task } from '@/lib/types';
+import type { RecurrenceInfo, RecurrenceRule, RecurrenceTemplate } from '@shared/recurrence';
 import type { DateFilter, TaskFields } from '@shared/tasks';
 
 export const PAGE_SIZE = 20;
@@ -44,10 +45,14 @@ export function useTaskList(filters: TaskFilters) {
   });
 }
 
+// The task screen starts from what is on the server now: another occurrence may have changed the whole series.
+const alwaysFresh = { gcTime: 0 } as const;
+
 export function useTask(id: string | undefined) {
   const { session } = useAuth();
   const userId = session?.user.id ?? '';
   return useQuery({
+    ...alwaysFresh,
     queryKey: queryKeys.task(userId, id ?? ''),
     enabled: Boolean(userId && id),
     queryFn: () =>
@@ -57,6 +62,31 @@ export function useTask(id: string | undefined) {
       }),
   });
 }
+
+export function useSubtasks(taskId: string | undefined) {
+  const { session } = useAuth();
+  const userId = session?.user.id ?? '';
+  return useQuery({
+    ...alwaysFresh,
+    queryKey: queryKeys.subtasks(userId, taskId ?? ''),
+    enabled: Boolean(userId && taskId),
+    queryFn: () => api<Task[]>('GET', `/tasks/${encodeURIComponent(taskId ?? '')}/subtasks`),
+  });
+}
+
+/** The series of an occurrence; null for a task that does not repeat. */
+export function useRecurrence(taskId: string | undefined, enabled: boolean) {
+  const { session } = useAuth();
+  const userId = session?.user.id ?? '';
+  return useQuery({
+    ...alwaysFresh,
+    queryKey: queryKeys.recurrence(userId, taskId ?? ''),
+    enabled: Boolean(userId && taskId && enabled),
+    queryFn: async () => (await api<{ rule: RecurrenceInfo | null }>('GET', `/tasks/${encodeURIComponent(taskId ?? '')}/recurrence`)).rule,
+  });
+}
+
+type SeriesInput = { rule: RecurrenceRule; template: RecurrenceTemplate };
 
 /** All task writes go through SQL functions with expected version + operation id. */
 export function useTaskMutations() {
@@ -84,5 +114,24 @@ export function useTaskMutations() {
     mutationFn: (id: string) => api<Task>('POST', `/tasks/${id}/restore`, { operationId: newOperationId() }),
     onSettled: invalidate,
   });
-  return { save, complete, remove, restore };
+  const createSeries = useMutation({
+    mutationFn: (input: SeriesInput & { id: string | null; expectedVersion: number | null }) =>
+      api<Task>('POST', '/tasks/recurring', { ...input, operationId: newOperationId() }),
+    onSuccess: invalidate,
+  });
+  const changeFuture = useMutation({
+    mutationFn: ({ id, ...input }: SeriesInput & { id: string; expectedVersion: number; ruleVersion: number }) =>
+      api<Task>('POST', `/tasks/${id}/recurrence/future`, { ...input, operationId: newOperationId() }),
+    onSuccess: invalidate,
+  });
+  const stopSeries = useMutation({
+    mutationFn: (input: { id: string; ruleVersion: number; deleteThis: boolean; save?: { fields: TaskFields; expectedVersion: number } }) =>
+      api<{ ok: true }>('POST', `/tasks/${input.id}/recurrence/stop`, {
+        ruleVersion: input.ruleVersion,
+        deleteThis: input.deleteThis,
+        save: input.save ? { ...input.save, operationId: newOperationId() } : null,
+      }),
+    onSuccess: invalidate,
+  });
+  return { save, complete, remove, restore, createSeries, changeFuture, stopSeries };
 }

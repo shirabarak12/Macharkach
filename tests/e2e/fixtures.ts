@@ -38,6 +38,11 @@ export class TestData {
     });
   }
 
+  /** As if the due date was chosen long ago: a new one cannot be in the past. */
+  async makeOverdue(user: TestUser): Promise<void> {
+    await this.pool.query(`update public.tasks set due_date = '2026-01-01' where owner_id = $1`, [user.id]);
+  }
+
   async tasks(user: TestUser): Promise<TaskRow[]> {
     return (await this.pool.query<TaskRow>('select * from public.tasks where owner_id = $1 order by created_at', [user.id])).rows;
   }

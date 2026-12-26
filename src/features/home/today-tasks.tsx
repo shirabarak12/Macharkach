@@ -7,6 +7,7 @@ import { useCategories } from '@/features/categories/api';
 import { useTaskList, useTaskMutations } from '@/features/tasks/api';
 import { TaskItem } from '@/features/tasks/task-item';
 import { useTaskActions } from '@/features/tasks/use-task-actions';
+import { useUnsaved } from '@/features/tasks/use-unsaved';
 import { useToday } from '@/features/tasks/use-today';
 import { TASK_ERROR_TEXT, classifyTaskError, emptyTaskForm, formToFields, progressText } from '@shared/tasks';
 
@@ -44,6 +45,8 @@ export function TodayTasks() {
       setError(TASK_ERROR_TEXT[classifyTaskError(e)]);
     }
   };
+
+  const unsaved = useUnsaved(title.trim() !== '', () => void add());
 
   return (
     <section aria-labelledby="today-title" className="grid gap-s3">
@@ -119,6 +122,7 @@ export function TodayTasks() {
           {progressText(done, tasks.length)}
         </p>
       )}
+      {unsaved.dialog}
     </section>
   );
 }

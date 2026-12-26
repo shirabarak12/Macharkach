@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { api, SIGNED_OUT_EVENT } from '@/lib/api';
+import { api, ApiError, SIGNED_OUT_EVENT } from '@/lib/api';
+import { untilConnected } from '@/lib/connection';
 import { clearLocalAppData } from '@/lib/consent';
 import type { SessionUser } from '@/lib/types';
 import { deviceTimeZone } from '@shared/dates';
@@ -35,10 +36,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let active = true;
-    api<{ user: SessionUser | null }>('GET', '/auth/me')
-      .then(({ user }) => active && apply(user))
-      .catch(() => active && apply(null))
-      .finally(() => active && setLoading(false));
+    const load = async (): Promise<SessionUser | null> => {
+      try {
+        return (await api<{ user: SessionUser | null }>('GET', '/auth/me')).user;
+      } catch (err) {
+        // No answer says nothing about who is signed in: wait, then ask again.
+        if (!(err instanceof ApiError && err.code === 'server_unreachable')) return null;
+        await untilConnected();
+        return active ? load() : null;
+      }
+    };
+    void load().then((user) => {
+      if (!active) return;
+      apply(user);
+      setLoading(false);
+    });
     const onSignedOut = () => apply(null);
     window.addEventListener(SIGNED_OUT_EVENT, onSignedOut);
     return () => {

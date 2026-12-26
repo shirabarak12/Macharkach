@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { classifyTaskError, emptyTaskForm, formToFields, hasDetails, isOverdue, progressText, taskDateLabel, taskFormSchema, taskToForm, type TaskRow } from './tasks';
+import { classifyTaskError, emptyTaskForm, formToFields, hasDetails, isOverdue, pastDates, progressText, taskDateLabel, taskFormSchema, taskToForm, type TaskRow } from './tasks';
 import { addDays, isValidDay, utcToZoned, zonedToUtcIso } from './zoned';
 
 const TZ = 'Asia/Jerusalem';
@@ -100,9 +100,16 @@ describe('list labels and overdue', () => {
 });
 
 describe('errors', () => {
+  it('finds dates chosen in the past, but not ones that passed since', () => {
+    const f = { ...emptyTaskForm, scheduledDate: '2026-12-25', dueDate: '2026-12-24' };
+    expect(pastDates(f, emptyTaskForm, '2026-12-26')).toEqual(['scheduledDate', 'dueDate']);
+    expect(pastDates(f, { ...f, dueDate: '' }, '2026-12-26')).toEqual(['dueDate']);
+    expect(pastDates({ ...f, scheduledDate: '2026-12-26', dueDate: '' }, emptyTaskForm, '2026-12-26')).toEqual([]);
+  });
   it('recognises a version conflict', () => {
     expect(classifyTaskError({ code: 'MK409', message: 'task changed elsewhere' })).toBe('conflict');
     expect(classifyTaskError({ code: 'MK404' })).toBe('not_found');
     expect(classifyTaskError({ message: 'Failed to fetch' })).toBe('network');
+    expect(classifyTaskError({ code: 'server_unreachable' })).toBe('network');
   });
 });

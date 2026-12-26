@@ -7,7 +7,7 @@ test.describe('M2 – personal tasks and categories', () => {
   let user: TestUser;
   test.beforeEach(async ({ page, data }) => {
     // 10:00 Israel time, 8 Dec 2026
-    await page.clock.setFixedTime(new Date('2026-12-08T08:00:00Z'));
+    await page.clock.setFixedTime(new Date('2030-12-08T08:00:00Z'));
     user = await data.addUser({ name: 'שירה' });
   });
 
@@ -28,15 +28,15 @@ test.describe('M2 – personal tasks and categories', () => {
   });
 
   test('changing the scheduled time keeps the due date', async ({ page, data }) => {
-    const t = await data.addTask(user, { title: 'מצגת', due_date: '2026-12-20', scheduled_start: '2026-12-10T07:00:00.000Z', timezone: 'Asia/Jerusalem' });
+    const t = await data.addTask(user, { title: 'מצגת', due_date: '2030-12-20', scheduled_start: '2030-12-10T07:00:00.000Z', timezone: 'Asia/Jerusalem' });
     await signIn(page, user);
     await page.goto(`/tasks/${t.id}`);
     const when = page.getByLabel('מתי', { exact: true }).and(page.locator('input'));
-    await expect(when).toHaveValue('2026-12-10');
-    await when.fill('2026-12-12');
+    await expect(when).toHaveValue('2030-12-10');
+    await when.fill('2030-12-12');
     await page.getByRole('button', { name: 'שמירה' }).click();
     await expect(page).toHaveURL(/\/tasks$/);
-    expect((await data.tasks(user))[0]).toMatchObject({ due_date: '2026-12-20', scheduled_start: '2026-12-12T07:00:00+00:00' });
+    expect((await data.tasks(user))[0]).toMatchObject({ due_date: '2030-12-20', scheduled_start: '2030-12-12T07:00:00+00:00' });
   });
 
   test('delete can be undone immediately and restored from the recycle bin without duplicates', async ({ page, data }) => {
@@ -50,6 +50,7 @@ test.describe('M2 – personal tasks and categories', () => {
     await expect(page.getByTestId('task-list')).toContainText('משימה למחיקה');
 
     await page.getByRole('button', { name: 'מחיקה: משימה למחיקה' }).click();
+    await page.clock.setFixedTime(new Date()); // the days left are counted from the real deletion
     await page.getByRole('link', { name: /סל מחזור/ }).click();
     await expect(page.getByTestId('trash-list')).toContainText('משימה למחיקה');
     await expect(page.getByText(/יימחק לצמיתות בעוד 30 ימים/)).toBeVisible();
@@ -61,8 +62,8 @@ test.describe('M2 – personal tasks and categories', () => {
 
   test('search and filters combine and reset', async ({ page, data }) => {
     const health = await data.categoryId(user, 'בריאות וכושר');
-    await data.addTask(user, { title: 'ריצה בפארק', category_id: health, due_date: '2026-12-08' });
-    await data.addTask(user, { title: 'תור לרופא', description: 'להביא הפניה', category_id: health, due_date: '2026-12-01' });
+    await data.addTask(user, { title: 'ריצה בפארק', category_id: health, due_date: '2030-12-08' });
+    await data.addTask(user, { title: 'תור לרופא', description: 'להביא הפניה', category_id: health, due_date: '2030-12-01' });
     await data.addTask(user, { title: 'דוח לעבודה' });
     // Another user's task must never show up.
     const other = await data.addUser();
@@ -149,7 +150,7 @@ test.describe('M2 – personal tasks and categories', () => {
   });
 
   test("home shows today's tasks, an empty state, quick add and completion", async ({ page, data }) => {
-    await data.addTask(user, { title: 'משימה של מחר', due_date: '2026-12-09' });
+    await data.addTask(user, { title: 'משימה של מחר', due_date: '2030-12-09' });
     await signIn(page, user);
     await expect(page.getByText('אין משימות להיום. אפשר להוסיף משימה למעלה.')).toBeVisible();
     await expect(page.getByText('משימה של מחר')).toHaveCount(0);
@@ -160,7 +161,7 @@ test.describe('M2 – personal tasks and categories', () => {
     await page.getByRole('button', { name: 'הוספה' }).click();
     const today = page.getByTestId('today-list');
     await expect(today).toContainText('לשלוח מסמכים');
-    expect((await data.tasks(user)).find((x) => x.title === 'לשלוח מסמכים')).toMatchObject({ scheduled_date: '2026-12-08', due_date: null });
+    expect((await data.tasks(user)).find((x) => x.title === 'לשלוח מסמכים')).toMatchObject({ scheduled_date: '2030-12-08', due_date: null });
 
     // The box changes only after the server confirms (no success before save).
     await today.getByRole('checkbox', { name: 'סימון כהושלמה: לשלוח מסמכים' }).click();
