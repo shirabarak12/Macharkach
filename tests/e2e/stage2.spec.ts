@@ -195,11 +195,11 @@ test.describe('stage 2 – contrast and accessibility on every screen', () => {
           title: `משימה ${i + 1}`,
           category_id: await data.categoryId(user, name),
           scheduled_date: day,
-          due_date: '2026-01-01',
           urgency: 3,
           status: (['not_started', 'in_progress', 'completed'] as const)[i % 3],
         });
       }
+      await data.makeOverdue(user);
       const first = (await data.tasks(user))[0]?.id ?? '';
       await open(page, user);
       await setPreferences(page, { theme: mode });

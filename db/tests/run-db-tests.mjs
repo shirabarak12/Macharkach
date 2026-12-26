@@ -281,12 +281,12 @@ try {
     await expectError('select public.task_save(null, $1, null, $2)', [JSON.stringify({ title: 'x', due_date: '2026-02-30' }), op()], /date|range/i);
     await expectError(
       'select public.task_save(null, $1, null, $2)',
-      [JSON.stringify({ title: 'x', due_date: '2026-12-10', due_at: '2026-12-10T10:00:00Z' }), op()],
+      [JSON.stringify({ title: 'x', due_date: '2030-12-10', due_at: '2030-12-10T10:00:00Z' }), op()],
       /tasks_one_due/,
     );
     await expectError(
       'select public.task_save(null, $1, null, $2)',
-      [JSON.stringify({ title: 'x', scheduled_start: '2026-12-10T10:00:00Z', scheduled_end: '2026-12-10T09:00:00Z' }), op()],
+      [JSON.stringify({ title: 'x', scheduled_start: '2030-12-10T10:00:00Z', scheduled_end: '2030-12-10T09:00:00Z' }), op()],
       /tasks_schedule_order/,
     );
   });
@@ -294,11 +294,11 @@ try {
   await test('changing the scheduled time does not change the due date', async () => {
     await setupUsers();
     await as(userA);
-    const t = await save({ title: 'מצגת', due_date: '2026-12-20', scheduled_start: '2026-12-10T08:00:00Z' });
-    const u = await save({ title: 'מצגת', due_date: '2026-12-20', scheduled_start: '2026-12-12T08:00:00Z' }, t.id, t.version);
-    assert.equal(u.due_date.toISOString().slice(0, 10) <= '2026-12-20', true);
+    const t = await save({ title: 'מצגת', due_date: '2030-12-20', scheduled_start: '2030-12-10T08:00:00Z' });
+    const u = await save({ title: 'מצגת', due_date: '2030-12-20', scheduled_start: '2030-12-12T08:00:00Z' }, t.id, t.version);
+    assert.equal(u.due_date.toISOString().slice(0, 10) <= '2030-12-20', true);
     const d = await db.query(`select to_char(due_date, 'YYYY-MM-DD') as d from public.tasks where id = $1`, [t.id]);
-    assert.equal(d.rows[0].d, '2026-12-20');
+    assert.equal(d.rows[0].d, '2030-12-20');
     const h = await db.query(`select event_type from public.task_history where task_id = $1 order by created_at`, [t.id]);
     assert.deepEqual(h.rows.map((x) => x.event_type), ['created', 'rescheduled']);
   });
@@ -345,13 +345,13 @@ try {
   await test("search and filters never return another user's tasks", async () => {
     await setupUsers();
     await as(userB);
-    await save({ title: 'חלב של ב', due_date: '2026-12-08' });
+    await save({ title: 'חלב של ב', due_date: '2030-12-08' });
     const catB = (await db.query(`select id from public.categories where name = 'כללי'`)).rows[0].id;
     await as(userA);
-    await save({ title: 'חלב של א', due_date: '2026-12-08' });
+    await save({ title: 'חלב של א', due_date: '2030-12-08' });
     const all = await search({ query: 'חלב' });
     assert.deepEqual(all.map((t) => t.title), ['חלב של א']);
-    assert.equal((await search({ date: 'today', today: '2026-12-08' })).length, 1);
+    assert.equal((await search({ date: 'today', today: '2030-12-08' })).length, 1);
     assert.equal((await search({ category: catB })).length, 0);
   });
 
@@ -378,11 +378,11 @@ try {
     await setupUsers();
     await as(userA);
     const cat = (await db.query(`select id from public.categories where name = 'בריאות וכושר'`)).rows[0].id;
-    await save({ title: 'ריצה', category_id: cat, due_date: '2026-12-08' });
-    await save({ title: 'רופא', category_id: cat, due_date: '2026-12-01' });
+    await save({ title: 'ריצה', category_id: cat, due_date: '2030-12-08' });
+    await save({ title: 'רופא', category_id: cat, due_date: '2030-12-01' });
     await save({ title: 'בלי תאריך' });
-    await save({ title: 'הושלמה', status: 'completed', due_date: '2026-12-08' });
-    const today = '2026-12-08';
+    await save({ title: 'הושלמה', status: 'completed', due_date: '2030-12-08' });
+    const today = '2030-12-08';
     assert.deepEqual((await search({ date: 'today', today, status: 'open' })).map((t) => t.title), ['ריצה']);
     assert.deepEqual((await search({ date: 'overdue', today })).map((t) => t.title), ['רופא']);
     assert.deepEqual((await search({ date: 'none', today })).map((t) => t.title), ['בלי תאריך']);
@@ -393,18 +393,18 @@ try {
   await test('"when" may be a day without an hour, and appears in the date filters', async () => {
     await setupUsers();
     await as(userA);
-    const t = await save({ title: 'לשתול עציץ', scheduled_date: '2026-12-08' });
-    const today = '2026-12-08';
+    const t = await save({ title: 'לשתול עציץ', scheduled_date: '2030-12-08' });
+    const today = '2030-12-08';
     assert.deepEqual((await search({ date: 'today', today })).map((x) => x.title), ['לשתול עציץ']);
     assert.equal((await search({ date: 'week', today })).length, 1);
     assert.equal((await search({ date: 'none', today })).length, 0);
-    assert.equal((await search({ date: 'overdue', today: '2026-12-10' })).length, 0);
-    await save({ title: 'לשתול עציץ', scheduled_date: '2026-12-09' }, t.id, t.version);
+    assert.equal((await search({ date: 'overdue', today: '2030-12-10' })).length, 0);
+    await save({ title: 'לשתול עציץ', scheduled_date: '2030-12-09' }, t.id, t.version);
     const h = await db.query('select event_type from public.task_history where task_id = $1 order by created_at, event_type', [t.id]);
     assert.deepEqual(h.rows.map((x) => x.event_type).sort(), ['created', 'rescheduled']);
     await expectError(
       'select public.task_save(null, $1, null, $2)',
-      [JSON.stringify({ title: 'x', scheduled_date: '2026-12-10', scheduled_start: '2026-12-10T10:00:00Z' }), op()],
+      [JSON.stringify({ title: 'x', scheduled_date: '2030-12-10', scheduled_start: '2030-12-10T10:00:00Z' }), op()],
       /tasks_one_schedule/,
     );
   });
@@ -696,6 +696,26 @@ try {
     await db.query(`select private.create_occurrence(r, $2::date) from public.recurrence_rules r where r.id = $1`, [t.recurrence_id, await today(9)]);
     const general = await db.query(`select distinct c.is_default_general as g from public.tasks t join public.categories c on c.id = t.category_id where t.recurrence_id = $1`, [t.recurrence_id]);
     assert.deepEqual(general.rows, [{ g: true }]);
+  });
+
+  await test('a new date cannot be in the past; a date that passed since may stay', async () => {
+    await setupUsers();
+    await as(userA);
+    const past = (f, id = null, v = null) => expectError('select public.task_save($1, $2, $3, $4)', [id, JSON.stringify({ title: 'x', ...f }), v, op()], (e) => e.code === 'MK426');
+    await past({ scheduled_date: await today(-1) });
+    await past({ due_date: await today(-1) });
+    await past({ scheduled_start: `${await today(-1)}T10:00:00Z` });
+    const t = await save({ title: 'x', scheduled_date: await today(), due_date: await today() });
+    await past({ due_date: await today(-1) }, t.id, t.version);
+    await asAdmin();
+    const day = await today(-5);
+    const old = (await db.query('update public.tasks set scheduled_date = $2, due_date = $2 where id = $1 returning version', [t.id, day])).rows[0];
+    await as(userA);
+    const kept = await save({ title: 'שם חדש', scheduled_date: day, due_date: day }, t.id, old.version);
+    assert.equal(kept.title, 'שם חדש');
+    await past({ scheduled_date: await today(-4), due_date: day }, t.id, kept.version);
+    await expectError('select public.recurrence_create(null, $1, $2, null, $3)',
+      [JSON.stringify(rule(await today())), JSON.stringify(template({ due_offset: -1 })), op()], (e) => e.code === 'MK426');
   });
 
   await test('subtasks: one level, found by name through their task, deleted with it', async () => {

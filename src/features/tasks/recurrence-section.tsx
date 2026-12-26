@@ -98,7 +98,7 @@ export function RecurrenceSection({ value, onChange, start, monthDay, errors }: 
           )}
           <ChoiceList legend="מתי זה נגמר?" name="recurrence-end" options={END_KINDS} value={value.endKind} onChange={(endKind) => set({ endKind })} />
           {value.endKind === 'until' && (
-            <TextField label="תאריך סיום" type="date" value={value.until} onChange={(e) => set({ until: e.target.value })} error={errors.until} />
+            <TextField label="תאריך סיום" type="date" min={start} value={value.until} onChange={(e) => set({ until: e.target.value })} error={errors.until} />
           )}
           {value.endKind === 'count' && (
             <TextField

@@ -49,6 +49,94 @@ test('stage 3 – a task with three subtasks, one of them completed', async ({ p
   await expect(list(page)).toContainText('לארגן יום הולדת');
 });
 
+test('stage 3 – subtasks are marked and added right in the list and on home', async ({ page, data }) => {
+  const user = await data.addUser();
+  await data.addTask(user, { title: 'לסדר ארון', scheduled_date: today(), subtasks: ['מגירות', 'מדפים'] });
+  await signInHome(page, user);
+  const item = page.getByTestId('today-list').getByRole('listitem').first();
+  await item.getByRole('button', { name: '0 מתוך 2 תתי-משימות' }).click();
+  await item.getByLabel('סימון כהושלמה: מגירות').click();
+  await expect(item.getByRole('button', { name: '1 מתוך 2 תתי-משימות' })).toHaveAttribute('aria-expanded', 'true');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${test.info().project.name}-home-panel.png` });
+
+  await page.goto('/tasks');
+  await list(page).getByRole('button', { name: '1 מתוך 2 תתי-משימות' }).click();
+  const add = page.getByLabel('תת-משימה חדשה');
+  await add.fill('לתרום בגדים');
+  await add.press('Enter');
+  await expect(page.getByRole('button', { name: '1 מתוך 3 תתי-משימות' })).toBeVisible();
+  await expect(page).toHaveURL(/\/tasks$/);
+  const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
+  expect(violations).toEqual([]);
+  await page.getByRole('button', { name: '1 מתוך 3 תתי-משימות' }).click();
+  await expect(add).toBeHidden();
+});
+
+test('stage 3 – leaving a task that was not saved asks first', async ({ page, data }) => {
+  const user = await data.addUser();
+  await signInHome(page, user);
+  await page.goto('/tasks');
+  await page.getByRole('link', { name: 'משימה חדשה' }).click();
+  await main(page).getByRole('link', { name: 'חזרה למשימות' }).click(); // nothing written: no question
+  await expect(page).toHaveURL(/\/tasks$/);
+
+  await page.getByRole('link', { name: 'משימה חדשה' }).click();
+  await main(page).getByLabel('שם המשימה').fill('כמעט נשכחה');
+  await main(page).getByRole('link', { name: 'חזרה למשימות' }).click();
+  const dialog = page.getByRole('dialog', { name: 'עוד לא שמרתם את המשימה' });
+  await expect(dialog).toBeVisible();
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${test.info().project.name}-unsaved.png` });
+  await dialog.getByRole('button', { name: 'להמשיך לכתוב' }).click();
+  await expect(main(page).getByLabel('שם המשימה')).toHaveValue('כמעט נשכחה');
+  await page.goBack();
+  await dialog.getByRole('button', { name: 'יציאה בלי לשמור' }).click();
+  await expect(page).toHaveURL(/\/tasks$/);
+  expect(await data.tasks(user)).toHaveLength(0);
+
+  await page.getByRole('link', { name: 'משימה חדשה' }).click();
+  await main(page).getByLabel('שם המשימה').fill('נשמרה בזמן');
+  await main(page).getByRole('link', { name: 'חזרה למשימות' }).click();
+  await dialog.getByRole('button', { name: 'שמירת המשימה' }).click();
+  await expect(list(page)).toContainText('נשמרה בזמן');
+  await expect(dialog).toBeHidden();
+
+  // Closing the tab: the browser asks.
+  await list(page).getByRole('link').click();
+  await main(page).getByLabel('שם המשימה').fill('שם אחר');
+  const asked = page.waitForEvent('dialog');
+  void page.reload().catch(() => undefined);
+  const native = await asked;
+  expect(native.type()).toBe('beforeunload');
+  await native.accept();
+});
+
+test('stage 3 – a task cannot be added for a day that passed', async ({ page, data }) => {
+  const user = await data.addUser();
+  await signInHome(page, user);
+  await newTask(page, 'אתמול', addDays(today(), -1));
+  await save(page);
+  await expect(page.getByText('אפשר לבחור תאריך מהיום והלאה')).toBeVisible();
+  await main(page).getByLabel('מתי', { exact: true }).fill(today());
+  const due = main(page).getByRole('group', { name: 'חייב להסתיים עד' }).getByLabel('תאריך');
+  await due.fill(addDays(today(), -3));
+  await save(page);
+  await expect(page.getByText('אפשר לבחור תאריך מהיום והלאה')).toHaveCount(1);
+  expect(await data.tasks(user)).toHaveLength(0);
+  await due.fill(addDays(today(), 3));
+  await save(page);
+  await expect(list(page)).toHaveCount(1);
+
+  // A task that is late can still be renamed and completed.
+  await data.makeOverdue(user);
+  await page.reload();
+  await expect(list(page)).toContainText('באיחור');
+  await list(page).getByRole('link').click();
+  await main(page).getByLabel('שם המשימה').fill('באיחור קל');
+  await save(page);
+  await expect(list(page)).toContainText('באיחור קל');
+});
+
 test('stage 3 – a weekly task: change one time, then all the following ones', async ({ page, data }) => {
   await signInHome(page, await data.addUser());
   const first = addDays(today(), 1);

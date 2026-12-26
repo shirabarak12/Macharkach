@@ -4,7 +4,7 @@ import { Button } from './button';
 type ShellProps = { open: boolean; title: string; onCancel: () => void; children: ReactNode };
 
 /** Native <dialog>: focus is trapped and Escape closes it. */
-function DialogShell({ open, title, onCancel, children }: ShellProps) {
+export function DialogShell({ open, title, onCancel, children }: ShellProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   useEffect(() => {

@@ -86,6 +86,13 @@ export const emptyTaskForm: TaskForm = {
   durationMinutes: null,
 };
 
+export const PAST_DATE_TEXT = 'אפשר לבחור תאריך מהיום והלאה';
+
+/** Dates before today that were chosen now. A date that passed since it was saved may stay. */
+export function pastDates(form: TaskForm, saved: TaskForm, today: string): Array<'scheduledDate' | 'dueDate'> {
+  return (['scheduledDate', 'dueDate'] as const).filter((f) => form[f] !== '' && form[f] < today && form[f] !== saved[f]);
+}
+
 /** The editable fields sent to task_save. */
 export type TaskFields = {
   title: string;
@@ -208,13 +215,14 @@ export function isOverdue(t: TaskRow, today: string, now: Date): boolean {
 }
 
 /** Maps RPC errors to Hebrew messages. Conflicts are reported, never silently overwritten. */
-export type TaskErrorKind = 'conflict' | 'order' | 'not_found' | 'invalid' | 'network' | 'unknown';
+export type TaskErrorKind = 'conflict' | 'order' | 'past' | 'not_found' | 'invalid' | 'network' | 'unknown';
 
 export function classifyTaskError(error: unknown): TaskErrorKind {
   const code = typeof error === 'object' && error !== null && 'code' in error ? String(error.code) : '';
   const message = typeof error === 'object' && error !== null && 'message' in error ? String(error.message) : '';
   if (code === 'MK409') return 'conflict';
   if (code === 'MK425') return 'order';
+  if (code === 'MK426') return 'past';
   if (code === 'MK404') return 'not_found';
   if (code === 'MK400' || code === 'MK422' || code === '23514' || code === '22007' || code === '22008' || code === '23505')
     return 'invalid';
@@ -225,6 +233,7 @@ export function classifyTaskError(error: unknown): TaskErrorKind {
 export const TASK_ERROR_TEXT: Record<TaskErrorKind, string> = {
   conflict: 'המשימה השתנתה בחלון או במכשיר אחר. כדי לא לדרוס את השינוי, אפשר לטעון את הגרסה העדכנית.',
   order: 'התאריך החדש מוקדם מדי: הוא לפני הפעם הקודמת של המשימה הזאת, או באותו יום. יש לבחור תאריך מאוחר יותר.',
+  past: PAST_DATE_TEXT,
   not_found: 'המשימה לא נמצאה. ייתכן שנמחקה.',
   invalid: 'חלק מהפרטים לא תקינים. כדאי לבדוק ולנסות שוב.',
   network: 'השינוי עוד לא נשמר. אפשר לנסות שוב בעוד כמה שניות.',

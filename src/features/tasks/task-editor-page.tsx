@@ -14,12 +14,14 @@ import type { Task } from '@/lib/types';
 import { cn } from '@/lib/cn';
 import {
   LEVELS,
+  PAST_DATE_TEXT,
   TASK_ERROR_TEXT,
   TASK_STATUSES,
   classifyTaskError,
   emptyTaskForm,
   formToFields,
   hasDetails,
+  pastDates,
   taskFormSchema,
   taskToForm,
   type TaskErrorKind,
@@ -42,6 +44,7 @@ import { useRecurrence, useTask, useTaskMutations } from './api';
 import { RecurrenceSection } from './recurrence-section';
 import { DraftSubtasks, SubtasksSection, newSubtask } from './subtasks-section';
 import { useToday } from './use-today';
+import { useUnsaved } from './use-unsaved';
 
 const DETAIL_FIELDS = ['description', 'dueDate', 'dueTime', 'durationMinutes', 'urgency', 'status'] as const;
 
@@ -106,7 +109,7 @@ function TaskEditor({ task, series }: { task: Task | null; series: RecurrenceInf
 
   const initial = base.task ? taskToForm(base.task, tz) : emptyTaskForm;
   const form = useForm<TaskForm>({ resolver: zodResolver(taskFormSchema), defaultValues: initial });
-  const { errors, isSubmitting } = form.formState;
+  const { errors, isSubmitting, isDirty } = form.formState;
   const date = useWatch({ control: form.control, name: 'scheduledDate' });
   const [repeat, setRepeat] = useState<Repeat>(() => repeatOf(series, initial.scheduledDate));
   const [repeatErrors, setRepeatErrors] = useState<RecurrenceErrors>({});
@@ -130,7 +133,7 @@ function TaskEditor({ task, series }: { task: Task | null; series: RecurrenceInf
   const changeRecurrence = (next: RecurrenceForm) => {
     // A task that repeats needs a first day; today is a good start.
     const day = next.frequency && !date ? today : date;
-    if (day !== date) form.setValue('scheduledDate', day, { shouldValidate: true });
+    if (day !== date) form.setValue('scheduledDate', day, { shouldValidate: true, shouldDirty: true });
     const needsWeekday = next.frequency === 'weekly' && recurrence.frequency !== 'weekly' && !next.weekdays.length;
     setRepeat({ form: needsWeekday ? { ...next, weekdays: [dayOfWeek(day)] } : next, day });
     setRepeatErrors({});
@@ -180,6 +183,7 @@ function TaskEditor({ task, series }: { task: Task | null; series: RecurrenceInf
         await m.save.mutateAsync({ id, fields: drafts.length ? { ...fields, subtasks: drafts } : fields, expectedVersion: version });
       }
       toast.show({ text: task ? 'המשימה נשמרה.' : 'המשימה נוספה.' });
+      unsaved.release();
       navigate('/tasks');
     } catch (e) {
       setErrorKind(classifyTaskError(e));
@@ -187,6 +191,10 @@ function TaskEditor({ task, series }: { task: Task | null; series: RecurrenceInf
   };
 
   const onSubmit = form.handleSubmit(async (values) => {
+    const past = pastDates(values, initial, today);
+    for (const field of past) form.setError(field, { message: PAST_DATE_TEXT }, { shouldFocus: field === past[0] });
+    if (past.includes('dueDate')) setDetails(true);
+    if (past.length) return;
     if (recurrence.frequency && (!active || recurrenceChanged) && !seriesIsValid(values)) return;
     if (!active) return save(values, 'this');
     if (!recurrence.frequency) return setAsk('stop');
@@ -195,6 +203,9 @@ function TaskEditor({ task, series }: { task: Task | null; series: RecurrenceInf
     if (onlyStatus && !recurrenceChanged) return save(values, 'this');
     setAsk('save');
   }, onInvalid);
+
+  const repeatDirty = !sameRecurrence(repeat.form, active ? infoToForm(active) : noRecurrence);
+  const unsaved = useUnsaved(isDirty || repeatDirty || subtasks.length > 0 || subtaskText.trim() !== '', () => void onSubmit());
 
   const chooseSave = (scope: 'this' | 'future') => {
     const values = form.getValues();
@@ -244,6 +255,7 @@ function TaskEditor({ task, series }: { task: Task | null; series: RecurrenceInf
           onAction: () => m.restore.mutate(id, { onSuccess: () => toast.show({ text: 'המשימה הוחזרה.' }) }),
         });
       }
+      unsaved.release();
       navigate('/tasks');
     } catch (e) {
       setErrorKind(classifyTaskError(e));
@@ -259,7 +271,7 @@ function TaskEditor({ task, series }: { task: Task | null; series: RecurrenceInf
         <fieldset className="border-0 p-0 m-0 min-w-0">
           <legend className="sr-only">מתי</legend>
           <div className="grid grid-cols-2 gap-s3">
-            <TextField label="מתי" type="date" error={errors.scheduledDate?.message} {...form.register('scheduledDate')} />
+            <TextField label="מתי" type="date" min={today} error={errors.scheduledDate?.message} {...form.register('scheduledDate')} />
             <TextField label="שעה (לא חובה)" type="time" error={errors.scheduledTime?.message} {...form.register('scheduledTime')} />
           </div>
         </fieldset>
@@ -303,7 +315,7 @@ function TaskEditor({ task, series }: { task: Task | null; series: RecurrenceInf
           <fieldset className="grid gap-s3 border border-divider rounded-lg p-s4 m-0 min-w-0">
             <legend className="font-bold px-s1">חייב להסתיים עד</legend>
             <div className="grid grid-cols-2 gap-s3">
-              <TextField label="תאריך" type="date" error={errors.dueDate?.message} {...form.register('dueDate')} />
+              <TextField label="תאריך" type="date" min={today} error={errors.dueDate?.message} {...form.register('dueDate')} />
               <TextField label="שעה" type="time" error={errors.dueTime?.message} {...form.register('dueTime')} />
             </div>
             <p className="m-0 text-sm text-secondary">שינוי של ״מתי״ לא משנה את המועד הזה.</p>
@@ -394,6 +406,7 @@ function TaskEditor({ task, series }: { task: Task | null; series: RecurrenceInf
         </div>
       </form>
 
+      {unsaved.dialog}
       <ChoiceDialog
         open={ask === 'save'}
         title="המשימה הזאת חוזרת. מה לשנות?"

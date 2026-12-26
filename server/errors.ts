@@ -16,6 +16,7 @@ const STATUS: Record<string, number> = {
   MK409: 409,
   MK422: 422,
   MK425: 422,
+  MK426: 422,
   '42501': 403,
   P0002: 404,
   '23505': 409,

@@ -14,8 +14,28 @@ const iconButton = 'grid place-items-center size-touch shrink-0 rounded-md bg-tr
 /** `text` belongs to the task screen, so that a name typed without pressing "הוספה" is saved together with the task. */
 type InputProps = { text: string; onText: (text: string) => void };
 
+/** The same subtasks right under their task in a list, so that marking one does not need the task's own page. */
+export function SubtasksPanel({ task, tz }: { task: Task; tz: string }) {
+  const [text, setText] = useState('');
+  return (
+    <div role="group" aria-label={`תתי-משימות של ${task.title}`} className="bg-bg rounded-md px-s3 py-s2 grid gap-s2">
+      <SavedSubtasks taskId={task.id} tz={tz} text={text} onText={setText} />
+    </div>
+  );
+}
+
+/** Subtasks on the task's page. */
+export function SubtasksSection(props: InputProps & { taskId: string; tz: string }) {
+  const list = useSubtasks(props.taskId).data ?? [];
+  return (
+    <Frame done={list.filter((s) => s.status === 'completed').length} total={list.length}>
+      <SavedSubtasks {...props} />
+    </Frame>
+  );
+}
+
 /** Subtasks of a saved task. Every change here is saved at once. */
-export function SubtasksSection({ taskId, tz, ...input }: InputProps & { taskId: string; tz: string }) {
+function SavedSubtasks({ taskId, tz, ...input }: InputProps & { taskId: string; tz: string }) {
   const subtasks = useSubtasks(taskId);
   const m = useTaskMutations();
   const toast = useToast();
@@ -37,7 +57,7 @@ export function SubtasksSection({ taskId, tz, ...input }: InputProps & { taskId:
     });
 
   return (
-    <Frame done={list.filter((s) => s.status === 'completed').length} total={list.length}>
+    <>
       {subtasks.isPending ? (
         <Loading label="טוען תתי-משימות…" />
       ) : subtasks.isError ? (
@@ -72,7 +92,7 @@ export function SubtasksSection({ taskId, tz, ...input }: InputProps & { taskId:
                       }
                       if (e.key === 'Escape') setEditing(null);
                     }}
-                    className="flex-1 min-w-0 min-h-touch rounded-md border border-control-border bg-panel text-text px-s3"
+                    className="flex-1 w-0 min-w-0 min-h-touch rounded-md border border-control-border bg-panel text-text px-s3"
                   />
                 ) : (
                   <>
@@ -99,7 +119,7 @@ export function SubtasksSection({ taskId, tz, ...input }: InputProps & { taskId:
           )
         }
       />
-    </Frame>
+    </>
   );
 }
 
@@ -179,7 +199,7 @@ function AddSubtask({ text, onText, full, busy, onAdd }: InputProps & { full: bo
             add();
           }
         }}
-        className="flex-1 min-w-0 min-h-touch rounded-md border border-control-border bg-panel text-text px-s3 py-s2"
+        className="flex-1 w-0 min-w-0 min-h-touch rounded-md border border-control-border bg-panel text-text px-s3 py-s2"
       />
       <Button variant="outline" loading={busy} onClick={add}>
         הוספה
