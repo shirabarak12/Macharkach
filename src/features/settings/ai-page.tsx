@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { CheckboxField } from '@/components/ui/field';
 import { useToast } from '@/components/ui/toast';
 import { DumpHistory } from '@/features/brain-dump/brain-dump-page';
@@ -9,6 +10,8 @@ export function AiSettingsPage() {
   const preferences = useProfile().data?.preferences;
   const update = useUpdatePreferences();
   const toast = useToast();
+  // The box follows the click at once, without waiting for the save.
+  const [on, setOn] = useState(preferences?.ai_enabled ?? true);
   if (!preferences) return null; // RequireReady already loaded it.
   return (
     <div className="grid gap-s5 max-w-[640px]">
@@ -17,10 +20,20 @@ export function AiSettingsPage() {
       <div className="bg-panel border border-divider rounded-lg p-s4 grid gap-s2">
         <CheckboxField
           label="לקבל הצעות מה-AI"
-          checked={preferences.ai_enabled}
-          onChange={(e) =>
-            update.mutate({ ai_enabled: e.target.checked }, { onError: () => toast.show({ text: 'לא הצלחנו לשמור את הבחירה. אפשר לנסות שוב.' }) })
-          }
+          checked={on}
+          onChange={(e) => {
+            const next = e.target.checked;
+            setOn(next);
+            update.mutate(
+              { ai_enabled: next },
+              {
+                onError: () => {
+                  setOn(!next);
+                  toast.show({ text: 'לא הצלחנו לשמור את הבחירה. אפשר לנסות שוב.' });
+                },
+              },
+            );
+          }}
         />
         <p className="m-0 text-sm text-secondary">
           כשה-AI כבוי, שום טקסט לא נשלח אליו. המשימות, היומן והפתקים ממשיכים לעבוד כרגיל.
