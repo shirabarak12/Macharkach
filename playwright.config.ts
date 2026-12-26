@@ -33,6 +33,9 @@ export default defineConfig({
       DATABASE_URL: E2E_DATABASE_URL,
       PORT: String(PORT),
       SEED_DEMO: 'false',
+      // The real AI is never called from tests.
+      GEMINI_API_KEY: 'fake-key-for-tests-only',
+      GOOGLE_GEMINI_BASE_URL: `http://127.0.0.1:${PORT + 1}`,
       VITE_SUPPORT_EMAIL: 'support@example.com',
     },
   },

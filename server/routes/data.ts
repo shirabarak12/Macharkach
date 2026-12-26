@@ -1,12 +1,12 @@
-import type { FastifyInstance, FastifyRequest } from 'fastify';
+import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { addressFormSchema, displayNameSchema, newUserSchema, passwordSchema, themeSchema } from '../../shared/contracts';
 import { availabilitySchema } from '../../shared/calendar';
 import { ruleSchema, templateSchema } from '../../shared/recurrence';
-import { asUser, type Db, type Tx } from '../db';
+import type { Db } from '../db';
 import { HttpError } from '../errors';
 import { hashPassword } from '../password';
-import { currentUser } from '../sessions';
+import { first, userRunner } from '../run';
 
 const idParams = z.object({ id: z.uuid() });
 const versionField = z.number().int().positive();
@@ -21,6 +21,7 @@ const preferencesBody = z.strictObject({
   life_areas: z.array(z.string().max(40)).max(12).optional(),
   theme: themeSchema.optional(),
   address_form: addressFormSchema.nullable().optional(),
+  ai_enabled: z.boolean().optional(),
 });
 const categoryBody = z.strictObject({ name: z.string().max(200), color: z.string().max(40) });
 const searchBody = z.strictObject({
@@ -66,17 +67,7 @@ function setClause(values: Record<string, unknown>) {
 }
 
 export function dataRoutes(app: FastifyInstance, pool: Db) {
-  /** Every route below runs as the signed-in user, under Row Level Security. */
-  const run = async <T>(req: FastifyRequest, fn: (tx: Tx, userId: string) => Promise<T>): Promise<T> => {
-    const user = await currentUser(pool, req);
-    if (!user) throw new HttpError(401, 'not_signed_in');
-    return asUser(pool, user.id, (tx) => fn(tx, user.id));
-  };
-  const first = async (tx: Tx, sql: string, params: unknown[]) => {
-    const { rows } = await tx.query(sql, params);
-    if (!rows[0]) throw new HttpError(404, 'MK404');
-    return rows[0] as Record<string, unknown>;
-  };
+  const run = userRunner(pool);
 
   // ---- Profile and preferences ----
   app.get('/api/profile', (req) =>

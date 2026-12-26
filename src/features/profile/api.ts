@@ -60,13 +60,13 @@ export function useUpdateDisplayName() {
   });
 }
 
-/** Display and form of address: shown at once, and taken back if the server did not save. */
+/** Display, form of address and AI: shown at once, and taken back if the server did not save. */
 export function useUpdatePreferences() {
   const qc = useQueryClient();
   const { session } = useAuth();
   const key = queryKeys.profile(session?.user.id ?? '');
   return useMutation({
-    mutationFn: (change: Partial<Pick<Preferences, 'theme' | 'address_form'>>) => api('PATCH', '/profile', { preferences: change }),
+    mutationFn: (change: Partial<Pick<Preferences, 'theme' | 'address_form' | 'ai_enabled'>>) => api('PATCH', '/profile', { preferences: change }),
     onMutate: async (change) => {
       await qc.cancelQueries({ queryKey: key });
       const before = qc.getQueryData<ProfileBundle>(key);
@@ -76,6 +76,10 @@ export function useUpdatePreferences() {
     onError: (_err, _change, context) => {
       if (context?.before) qc.setQueryData(key, context.before);
     },
-    onSettled: () => qc.invalidateQueries({ queryKey: key }),
+    onSettled: () =>
+      Promise.all([
+        qc.invalidateQueries({ queryKey: key }),
+        qc.invalidateQueries({ queryKey: queryKeys.aiStatus(session?.user.id ?? '') }),
+      ]),
   });
 }

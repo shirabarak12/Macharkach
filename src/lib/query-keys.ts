@@ -8,6 +8,9 @@ export const queryKeys = {
   /** Under "tasks": a change of a task or an event refreshes both the lists and the calendar. */
   calendar: (userId: string, from: string, to: string) => ['user', userId, 'tasks', 'calendar', from, to] as const,
   event: (userId: string, id: string) => ['user', userId, 'tasks', 'event', id] as const,
+  notes: (userId: string) => ['user', userId, 'notes'] as const,
+  dumps: (userId: string) => ['user', userId, 'dumps'] as const,
+  aiStatus: (userId: string) => ['user', userId, 'ai-status'] as const,
   availability: (userId: string) => ['user', userId, 'availability'] as const,
   managedUsers: (userId: string) => ['user', userId, 'managed-users'] as const,
   subtasks: (userId: string, id: string) => ['user', userId, 'tasks', 'subtasks', id] as const,

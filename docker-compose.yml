@@ -33,6 +33,9 @@ services:
       HOST: 0.0.0.0
       DEMO_PASSWORD: ${DEMO_PASSWORD:-}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      # The AI key itself goes into local/ai-key.txt
+      AI_MODELS: ${AI_MODELS:-}
+      AI_MONTHLY_BUDGET_USD: ${AI_MONTHLY_BUDGET_USD:-5}
     volumes:
       - ./local:/app/local
     healthcheck:

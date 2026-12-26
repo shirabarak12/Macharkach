@@ -17,6 +17,10 @@ import { AdminPage } from '@/features/admin/admin-page';
 import { CalendarPage } from '@/features/calendar/calendar-page';
 import { EventEditorPage } from '@/features/calendar/event-editor-page';
 import { AvailabilityPage } from '@/features/settings/availability-page';
+import { AiSettingsPage } from '@/features/settings/ai-page';
+import { BrainDumpPage } from '@/features/brain-dump/brain-dump-page';
+import { SuggestionsPage } from '@/features/brain-dump/suggestions-page';
+import { NotesPage, NotesTrashPage } from '@/features/notes/notes-page';
 import { CategoriesPage } from '@/features/categories/categories-page';
 
 export const router = createBrowserRouter([
@@ -44,9 +48,14 @@ export const router = createBrowserRouter([
               { path: '/calendar', element: <CalendarPage /> },
               { path: '/calendar/new', element: <EventEditorPage /> },
               { path: '/calendar/events/:id', element: <EventEditorPage /> },
+              { path: '/brain-dump', element: <BrainDumpPage /> },
+              { path: '/brain-dump/:id', element: <SuggestionsPage /> },
+              { path: '/notes', element: <NotesPage /> },
+              { path: '/notes/trash', element: <NotesTrashPage /> },
               { path: '/settings', element: <SettingsPage /> },
               { path: '/settings/categories', element: <CategoriesPage /> },
               { path: '/settings/availability', element: <AvailabilityPage /> },
+              { path: '/settings/ai', element: <AiSettingsPage /> },
               { path: '/settings/display', element: <DisplaySettingsPage /> },
               { path: '/settings/profile', element: <ProfileSettingsPage /> },
               { element: <RequireAdmin />, children: [{ path: '/admin', element: <AdminPage /> }] },

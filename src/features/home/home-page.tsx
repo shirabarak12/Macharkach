@@ -1,4 +1,7 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { Sparkles, StickyNote } from 'lucide-react';
+import { buttonClasses } from '@/components/ui/button';
 import { useProfile } from '@/features/profile/api';
 import { Card } from '@/components/ui/card';
 import { ErrorNotice } from '@/components/ui/status';
@@ -58,6 +61,25 @@ export function HomePage() {
           ) : (
             <p className="m-0 text-card">היום בלי משפט, אבל עדיין יום טוב להתחיל בו.</p>
           )}
+        </Card>
+      </section>
+
+      <section aria-labelledby="dump-title">
+        <Card tone="lavender" className="grid gap-s3">
+          <h2 id="dump-title" className="text-card font-bold">
+            תעשה לי סדר
+          </h2>
+          <p className="m-0">{say({ one: 'הכול בראש? אפשר לכתוב הכול בבת אחת ולקבל רשימה מסודרת לאישור שלך.', plural: 'הכול בראש? אפשר לכתוב הכול בבת אחת ולקבל רשימה מסודרת לאישור שלכם.' })}</p>
+          <div className="flex flex-wrap gap-s2">
+            <Link to="/brain-dump" className={buttonClasses('primary')}>
+              <Sparkles className="size-5" aria-hidden={true} />
+              מתחילים לכתוב
+            </Link>
+            <Link to="/notes" className={buttonClasses('outline')}>
+              <StickyNote className="size-5" aria-hidden={true} />
+              הפתקים שלי
+            </Link>
+          </div>
         </Card>
       </section>
 
