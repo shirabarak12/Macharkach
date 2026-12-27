@@ -917,8 +917,10 @@ try {
     await as(adminId);
     await as(userA);
     await db.query(`select public.note_save(null, 'פרטי', null, $1)`, [randomUUID()]);
+    await db.query('select public.mood_save(1, 5)');
+    await db.query(`select public.plan_store(current_date + 1, '{"items":[]}')`);
     await as(adminId);
-    for (const table of ['tasks', 'task_history', 'notes', 'brain_dumps']) {
+    for (const table of ['tasks', 'task_history', 'notes', 'brain_dumps', 'mood_checks', 'ai_proposals']) {
       assert.equal((await db.query(`select 1 from public.${table}`)).rowCount, 0, table);
     }
     const foreign = async (sql) => (await db.query(sql, [adminId])).rowCount;
@@ -1028,6 +1030,109 @@ try {
     await as(userA);
     await expectError('select * from private.ai_usage', [], /permission denied/);
     await expectError('select private.ai_reserve($1, $2, 0, 5)', [userA, 'm'], /permission denied/);
+  });
+
+  // ---- Stage 6: mood, proposals, steps ----
+  const addTask = (fields) => row('select * from public.task_save(null, $1, null, $2)', [JSON.stringify(fields), randomUUID()]);
+  const dayFrom = (n) => new Date(Date.parse(`${new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem' }).format(new Date())}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+
+  await test('mood: at least one value, 1 to 5, own only, delete one or all', async () => {
+    await setupUsers();
+    await as(userB);
+    const other = await row('select * from public.mood_save(5, 1)');
+    await as(userA);
+    await expectError('select public.mood_save(null, null)', [], /mood_checks_not_empty/);
+    await expectError('select public.mood_save(6, 1)', [], /check constraint/);
+    const m = await row('select * from public.mood_save(2, null)');
+    await row('select * from public.mood_save(null, 5)');
+    const mine = () => db.query('select 1 from public.mood_checks').then((r) => r.rowCount);
+    assert.equal(await mine(), 2);
+    await db.query('select public.mood_delete($1)', [other.id]);
+    await db.query('select public.mood_delete($1)', [m.id]);
+    assert.equal(await mine(), 1);
+    await expectError('update public.mood_checks set load = 1', [], /permission denied/);
+    await db.query('select public.mood_delete(null)');
+    assert.equal(await mine(), 0);
+    await as(userB);
+    assert.equal(await mine(), 1);
+    await asAnon();
+    await expectError('select public.mood_save(1, 1)', [], /permission denied/);
+  });
+
+  const at = (n, time) => `${dayFrom(n)}T${time}:00+02:00`;
+  const storePlan = (tasks) => row('select * from public.plan_store($1, $2)', [dayFrom(1), JSON.stringify({ items: tasks.map((t) => ({ taskId: t.id })) })]);
+  const approvePlan = (id, items, op = randomUUID()) => db.query('select public.plan_approve($1, $2, $3)', [id, JSON.stringify(items), op]);
+  const item = (t, from, to) => ({ id: t.id, version: t.version, scheduled_start: at(1, from), scheduled_end: at(1, to), duration_minutes: 30 });
+
+  await test('plan: only approved tasks change, once, and all of them or none', async () => {
+    await setupUsers();
+    await as(userA);
+    const [a, b, c] = [await addTask({ title: 'א', due_date: dayFrom(3) }), await addTask({ title: 'ב' }), await addTask({ title: 'ג' })];
+    const plan = await storePlan([a, b]);
+    const planned = () => db.query('select title from public.tasks where scheduled_start is not null').then((r) => r.rows.map((x) => x.title));
+    await expectError('select public.plan_approve($1, $2, $3)', [plan.id, JSON.stringify([item(a, '09:00', '09:30'), item(c, '10:00', '10:30')]), randomUUID()], /not in the proposal/);
+    await expectError('select public.plan_approve($1, $2, $3)', [plan.id, JSON.stringify([item(a, '09:00', '09:30'), { ...item(b, '10:00', '10:30'), version: 9 }]), randomUUID()], /version|changed|conflict/i);
+    assert.deepEqual(await planned(), []);
+    await as(userB);
+    await expectError('select public.plan_approve($1, $2, $3)', [plan.id, JSON.stringify([item(a, '09:00', '09:30')]), randomUUID()], /proposal not found/);
+    await as(userA);
+    const op = randomUUID();
+    await approvePlan(plan.id, [item(a, '09:00', '09:30')], op);
+    await approvePlan(plan.id, [item(a, '09:00', '09:30')], op);
+    assert.deepEqual(await planned(), ['א']);
+    const now = await row('select due_date, duration_minutes, version from public.tasks where id = $1', [a.id]);
+    assert.equal(now.duration_minutes, 30);
+    assert.ok(now.due_date);
+    await expectError('select public.plan_approve($1, $2, $3)', [plan.id, JSON.stringify([item(b, '10:00', '10:30')]), randomUUID()], /proposal is closed/);
+    await expectError('select private.reschedule($1, $2, $3)', [userA, '{}', randomUUID()], /permission denied/);
+  });
+
+  await test('morning proposal: once a day, and a new proposal closes the earlier one', async () => {
+    await setupUsers();
+    await as(userA);
+    const claim = async () => (await row('select public.morning_claim() as mine')).mine;
+    assert.deepEqual([await claim(), await claim()], [true, false]);
+    await row(`select * from public.morning_store('{"items":[]}')`);
+    await expectError(`select public.morning_store('{"items":[]}')`, [], /no morning proposal/);
+    await db.query(`select public.plan_store(target_day, '{"items":[]}') from public.ai_proposals`);
+    const states = await db.query('select origin, state from public.ai_proposals order by created_at, origin desc');
+    assert.deepEqual(states.rows.map((r) => `${r.origin} ${r.state}`), ['morning rejected', 'asked open']);
+    await as(userB);
+    assert.equal((await db.query('select 1 from public.ai_proposals')).rowCount, 0);
+  });
+
+  await test('steps: added together with an estimate, only to an own task that did not change', async () => {
+    await setupUsers();
+    await as(userA);
+    const t = await addTask({ title: 'גדולה', scheduled_start: at(1, '09:00') });
+    const add = (version, op = randomUUID()) => db.query('select public.task_add_steps($1, $2, 90, $3, $4)', [t.id, '["אחת","שתיים"]', version, op]);
+    const op = randomUUID();
+    await add(t.version, op);
+    await add(t.version, op);
+    assert.deepEqual((await db.query('select title from public.tasks where parent_id = $1 order by created_at', [t.id])).rows.map((r) => r.title), ['אחת', 'שתיים']);
+    const now = await row('select duration_minutes, scheduled_end - scheduled_start = interval \'90 minutes\' as fits from public.tasks where id = $1', [t.id]);
+    assert.deepEqual(now, { duration_minutes: 90, fits: true });
+    await expectError('select public.task_add_steps($1, $2, null, $3, $4)', [t.id, '["שלוש"]', t.version, randomUUID()], /version|changed|conflict/i);
+    await as(userB);
+    await expectError('select public.task_add_steps($1, $2, null, 1, $3)', [t.id, '["שלוש"]', randomUUID()], /task not found/);
+  });
+
+  await test('postponed: a later day or no day, by any way of saving; back on the same day cancels it', async () => {
+    await setupUsers();
+    await as(userA);
+    let t = await addTask({ title: 'א', scheduled_date: dayFrom(0) });
+    const move = async (fields) => (t = await row('select * from public.task_save($1, $2, $3, $4)', [t.id, JSON.stringify({ title: 'א', status: 'not_started', ...fields }), t.version, randomUUID()]));
+    const count = async () => Number((await row('select count(*) as n from public.task_history where postponed and reversed_at is null')).n);
+    await move({ scheduled_start: at(0, '20:00') });
+    assert.equal(await count(), 0);
+    await move({ scheduled_date: dayFrom(1) });
+    assert.equal(await count(), 1);
+    await move({ scheduled_date: dayFrom(0) });
+    assert.equal(await count(), 0);
+    await move({});
+    assert.equal(await count(), 1);
+    await move({ scheduled_date: dayFrom(4) });
+    assert.equal(await count(), 1);
   });
 } catch (err) {
   failures++;

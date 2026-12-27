@@ -21,6 +21,9 @@ import { AiSettingsPage } from '@/features/settings/ai-page';
 import { BrainDumpPage } from '@/features/brain-dump/brain-dump-page';
 import { SuggestionsPage } from '@/features/brain-dump/suggestions-page';
 import { NotesPage, NotesTrashPage } from '@/features/notes/notes-page';
+import { MoodPage } from '@/features/mood/mood-page';
+import { PlanningPage } from '@/features/planning/planning-page';
+import { StepsPage } from '@/features/planning/steps-page';
 import { CategoriesPage } from '@/features/categories/categories-page';
 
 export const router = createBrowserRouter([
@@ -45,6 +48,9 @@ export const router = createBrowserRouter([
               { path: '/tasks/new', element: <TaskEditorPage /> },
               { path: '/tasks/trash', element: <TrashPage /> },
               { path: '/tasks/:id', element: <TaskEditorPage /> },
+              { path: '/tasks/:id/steps', element: <StepsPage /> },
+              { path: '/planning', element: <PlanningPage /> },
+              { path: '/mood', element: <MoodPage /> },
               { path: '/calendar', element: <CalendarPage /> },
               { path: '/calendar/new', element: <EventEditorPage /> },
               { path: '/calendar/events/:id', element: <EventEditorPage /> },

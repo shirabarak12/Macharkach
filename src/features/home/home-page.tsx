@@ -1,13 +1,16 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Sparkles, StickyNote } from 'lucide-react';
+import { CalendarCheck, Sparkles, StickyNote } from 'lucide-react';
 import { buttonClasses } from '@/components/ui/button';
 import { useProfile } from '@/features/profile/api';
 import { Card } from '@/components/ui/card';
 import { ErrorNotice } from '@/components/ui/status';
+import { cn } from '@/lib/cn';
 import { localDay } from '@shared/dates';
 import { pickDailyMessage } from '@shared/inspiration';
 import { useSay } from '@/features/profile/use-say';
+import { MoodCard } from '@/features/mood/mood-card';
+import { MorningCard, TopTasks } from '@/features/planning/home-cards';
 import { useInspirationPool } from './api';
 import { greetingText, hebrewDate } from './greeting';
 import { TodayTasks } from './today-tasks';
@@ -23,7 +26,7 @@ function useNow(intervalMs = 60_000) {
   return now;
 }
 
-/** S03: greeting, daily inspiration, what comes next, today's tasks and quick add. More sections arrive with later milestones. */
+/** S03. Shared tasks join in stage 8. */
 export function HomePage() {
   const profile = useProfile();
   const pool = useInspirationPool();
@@ -64,27 +67,45 @@ export function HomePage() {
         </Card>
       </section>
 
-      <section aria-labelledby="dump-title">
-        <Card tone="lavender" className="grid gap-s3">
-          <h2 id="dump-title" className="text-card font-bold">
-            תעשה לי סדר
-          </h2>
-          <p className="m-0">{say({ one: 'הכול בראש? אפשר לכתוב הכול בבת אחת ולקבל רשימה מסודרת לאישור שלך.', plural: 'הכול בראש? אפשר לכתוב הכול בבת אחת ולקבל רשימה מסודרת לאישור שלכם.' })}</p>
-          <div className="flex flex-wrap gap-s2">
-            <Link to="/brain-dump" className={buttonClasses('primary')}>
-              <Sparkles className="size-5" aria-hidden={true} />
-              מתחילים לכתוב
-            </Link>
-            <Link to="/notes" className={buttonClasses('outline')}>
-              <StickyNote className="size-5" aria-hidden={true} />
-              הפתקים שלי
-            </Link>
-          </div>
-        </Card>
-      </section>
+      <MorningCard />
 
+      <div className="grid gap-s4 md:grid-cols-2">
+        <section aria-labelledby="dump-title" className="grid">
+          <Card tone="lavender" className="grid gap-s3 content-between">
+            <h2 id="dump-title" className="text-card font-bold">
+              תעשה לי סדר
+            </h2>
+            <p className="m-0">{say({ one: 'הכול בראש? אפשר לכתוב הכול בבת אחת ולקבל רשימה מסודרת לאישור שלך.', plural: 'הכול בראש? אפשר לכתוב הכול בבת אחת ולקבל רשימה מסודרת לאישור שלכם.' })}</p>
+            <div className="flex flex-wrap gap-s2">
+              <Link to="/brain-dump" className={buttonClasses('primary')}>
+                <Sparkles className="size-5" aria-hidden={true} />
+                מתחילים לכתוב
+              </Link>
+              <Link to="/notes" className={buttonClasses('outline')}>
+                <StickyNote className="size-5" aria-hidden={true} />
+                הפתקים שלי
+              </Link>
+            </div>
+          </Card>
+        </section>
+        <section aria-labelledby="day-title" className="grid">
+          <Card tone="blue" className="grid gap-s3 content-between">
+            <h2 id="day-title" className="text-card font-bold">
+              היום שלי
+            </h2>
+            <p className="m-0">הצעה לסדר היום לפי המשימות, האירועים והשעות הפנויות. שום דבר לא זז בלי אישור.</p>
+            <Link to="/planning" className={cn(buttonClasses('primary'), 'w-fit')}>
+              <CalendarCheck className="size-5" aria-hidden={true} />
+              תכנון היום
+            </Link>
+          </Card>
+        </section>
+      </div>
+
+      <TopTasks />
       <Upcoming />
       <TodayTasks />
+      <MoodCard />
     </div>
   );
 }

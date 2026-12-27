@@ -22,6 +22,26 @@ function answer({ now, text, answers }) {
   };
 }
 
+/** A day: the first task on an hour that is taken, the second outside the free hours, and one that does not exist. The server must fix all three. */
+function planDay({ tasks }) {
+  return {
+    plan: [
+      ...tasks.map((t, i) => ({ ref: t.ref, minutes: t.minutes ?? 45, start: i === 0 ? '10:00' : '23:00', reason: `כדאי להתחיל בזה (${i + 1})` })),
+      { ref: 999, minutes: 30, start: '12:00', reason: 'משימה שלא קיימת' },
+    ],
+    note: 'יום רגוע עם זמן לנשום.',
+  };
+}
+
+const steps = ({ existing }) => ({ steps: ['לפתוח מסמך חדש', 'לכתוב ראשי פרקים', 'לכתוב טיוטה', ...existing], minutes: 90 });
+
+/** Which question is it, and what is its text. */
+function route(input) {
+  if (input.tasks) return [JSON.stringify(input.tasks), planDay];
+  if (input.task) return [input.task, steps];
+  return [input.text, answer];
+}
+
 export function startFakeAi(port) {
   createServer((req, res) => {
     let raw = '';
@@ -29,8 +49,9 @@ export function startFakeAi(port) {
     req.on('end', () => {
       const input = JSON.parse(JSON.parse(raw).input);
       const send = (status, body) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
-      if (input.text.includes('עמוס')) return send(429, { error: { code: 429, message: 'quota', status: 'RESOURCE_EXHAUSTED' } });
-      const text = input.text.includes('מקולקל') ? 'לא JSON' : JSON.stringify(answer(input));
+      const [words, respond] = route(input);
+      if (words.includes('עמוס')) return send(429, { error: { code: 429, message: 'quota', status: 'RESOURCE_EXHAUSTED' } });
+      const text = words.includes('מקולקל') ? 'לא JSON' : JSON.stringify(respond(input));
       const reply = () =>
         send(200, {
           id: 'fake',
@@ -38,7 +59,7 @@ export function startFakeAi(port) {
           steps: [{ type: 'model_output', content: [{ type: 'text', text }] }],
           usage: { total_input_tokens: 900, total_output_tokens: 300, total_thought_tokens: 100 },
         });
-      if (input.text.includes('לאט')) setTimeout(reply, 4000);
+      if (words.includes('לאט')) setTimeout(reply, 4000);
       else reply();
     });
   }).listen(port, '127.0.0.1');

@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { addressFormSchema, displayNameSchema, newUserSchema, passwordSchema, themeSchema } from '../../shared/contracts';
 import { availabilitySchema } from '../../shared/calendar';
 import { ruleSchema, templateSchema } from '../../shared/recurrence';
+import { readAvailability, readCalendar, readTimezone, TASK_EXTRAS } from '../calendar';
 import type { Db } from '../db';
 import { HttpError } from '../errors';
 import { hashPassword } from '../password';
@@ -22,6 +23,7 @@ const preferencesBody = z.strictObject({
   theme: themeSchema.optional(),
   address_form: addressFormSchema.nullable().optional(),
   ai_enabled: z.boolean().optional(),
+  proactive_enabled: z.boolean().optional(),
 });
 const categoryBody = z.strictObject({ name: z.string().max(200), color: z.string().max(40) });
 const searchBody = z.strictObject({
@@ -42,11 +44,6 @@ const saveBody = z.strictObject({
 });
 const completeBody = z.strictObject({ completed: z.boolean(), expectedVersion: versionField, operationId: z.uuid() });
 const deleteBody = z.strictObject({ expectedVersion: versionField, operationId: z.uuid() });
-/** What the list and the task screen show besides the task's own columns. */
-const TASK_EXTRAS = `
-  (select count(*) from public.tasks s where s.parent_id = t.id and s.deleted_at is null) as subtasks_total,
-  (select count(*) from public.tasks s where s.parent_id = t.id and s.deleted_at is null and s.status = 'completed') as subtasks_done,
-  exists (select 1 from public.recurrence_rules r where r.id = t.recurrence_id and r.stopped_at is null) as recurring`;
 const recurrenceBody = z.strictObject({ rule: ruleSchema, template: templateSchema, operationId: z.uuid() });
 const recurringBody = recurrenceBody.extend({ id: z.uuid().nullable(), expectedVersion: versionField.nullable() });
 const futureBody = recurrenceBody.extend({ expectedVersion: versionField, ruleVersion: versionField });
@@ -195,29 +192,7 @@ export function dataRoutes(app: FastifyInstance, pool: Db) {
   /** Everything between two local days, both included. */
   app.get('/api/calendar', (req) => {
     const { from, to } = rangeQuery.parse(req.query);
-    return run(req, async (tx, uid) => {
-      await tx.query('select public.recurrence_catch_up()');
-      const tz = (await first(tx, 'select timezone from public.preferences where user_id = $1', [uid])).timezone;
-      const range = [from, to, tz];
-      const events = await tx.query(
-        `select * from public.calendar_events
-         where (start_date <= $2::date and end_date >= $1::date)
-           or (starts_at < (($2::date + 1)::timestamp at time zone $3) and ends_at > ($1::date::timestamp at time zone $3))
-         order by coalesce(starts_at, start_date::timestamp at time zone $3), id`,
-        range,
-      );
-      const tasks = await tx.query(
-        `select t.*, ${TASK_EXTRAS} from public.tasks t
-         where t.deleted_at is null and t.parent_id is null
-           and (t.scheduled_date between $1::date and $2::date
-             or (t.scheduled_start < (($2::date + 1)::timestamp at time zone $3)
-               and coalesce(t.scheduled_end, t.scheduled_start + interval '30 minutes') > ($1::date::timestamp at time zone $3)))
-         order by coalesce(t.scheduled_start, t.scheduled_date::timestamp at time zone $3), t.id`,
-        range,
-      );
-      const planned = await tx.query('select * from public.recurrence_planned($1, $2)', [from, to]);
-      return { events: events.rows, tasks: tasks.rows, planned: planned.rows };
-    });
+    return run(req, async (tx, uid) => readCalendar(tx, from, to, await readTimezone(tx, uid)));
   });
   app.get('/api/events/:id', (req) => {
     const { id } = idParams.parse(req.params);
@@ -237,18 +212,7 @@ export function dataRoutes(app: FastifyInstance, pool: Db) {
       return { ok: true };
     });
   });
-  app.get('/api/availability', (req) =>
-    run(
-      req,
-      async (tx) =>
-        (
-          await tx.query(
-            `select weekday, kind, to_char(start_local, 'HH24:MI') as start, to_char(end_local, 'HH24:MI') as "end"
-             from public.availability order by weekday, start_local`,
-          )
-        ).rows,
-    ),
-  );
+  app.get('/api/availability', (req) => run(req, (tx) => readAvailability(tx)));
   app.put('/api/availability', (req) => {
     const rows = availabilitySchema.parse(req.body);
     return run(req, async (tx) => {
