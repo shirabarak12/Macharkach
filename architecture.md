@@ -26,7 +26,7 @@
 | שרת | Node.js 22, TypeScript, Fastify | API, התחברות, AI, Google, הגשת קובצי האפליקציה |
 | מסד נתונים | PostgreSQL 16 | נתונים, הרשאות, פונקציות |
 | עדכון מיידי | Server-Sent Events, עם LISTEN/NOTIFY של PostgreSQL | רשימות משותפות |
-| AI | OpenAI API | פלט מובנה בלבד |
+| AI | Gemini API של Google, הספרייה `@google/genai` | פלט מובנה בלבד. אפשר להחליף ספק בקובץ אחד |
 | Google | Google Calendar API, קריאה בלבד | אירועים ביומן |
 | הרצה | Docker Compose | שני שירותים: `app` ו-`db` |
 | בדיקות | Vitest, Playwright, GitHub Actions | יחידה, מסד נתונים, מקצה לקצה |
@@ -41,7 +41,7 @@ flowchart LR
  A --> D[(PostgreSQL db)]
  D -->|NOTIFY| A
  A -->|SSE| B
- A -.אינטרנט.-> O[OpenAI API]
+ A -.אינטרנט.-> O[Gemini API]
  A -.אינטרנט, קריאה בלבד.-> G[Google Calendar API]
 ```
 
@@ -65,7 +65,8 @@ flowchart LR
     app.ts             # אבטחה, שגיאות וקובצי האפליקציה
     db.ts              # חיבור, טרנזקציה עם זהות המשתמש
     seed.ts            # חשבונות ונתוני הדגמה
-    routes/            # auth, data (פרופיל, משימות, קטגוריות, יומן, ניהול); בהמשך AI, Google וקבוצות
+    routes/            # auth, data (פרופיל, משימות, קטגוריות, יומן, ניהול), notes (פתקים, AI ופריקות); בהמשך Google וקבוצות
+    ai/                # מפתח, דגמים, תקרה, הוראות ל-AI; gemini.ts הוא הקובץ היחיד שתלוי בספק
   db/
     migrations/
     tests/
@@ -84,7 +85,7 @@ flowchart LR
 | S03 | / |
 | S04, S05 | /tasks, /tasks/new, /tasks/:id |
 | S06, S10 | /calendar, /calendar/new, /calendar/events/:id, /settings/availability; בהמשך /calendar/duplicate |
-| S07 | /brain-dump |
+| S07 | /brain-dump, /brain-dump/:id, /notes, /notes/trash, /settings/ai |
 | S08 | /planning |
 | S09 | /tasks/:id/postpone, וגם חלון לדחייה מרובה |
 | S11, S12 | /groups, /groups/:id/lists/:listId, /invite/:token |
@@ -114,9 +115,10 @@ flowchart LR
 | calendar_events | user_id, title, description, category_id, ימים שלמים (start_date, end_date) או שעות (starts_at, ends_at), timezone, completed_at (סומן שקרה), version. source ו-external_id יתווספו בשלב של Google |
 | google_connections | user_id, state, selected_calendars, last_sync_at |
 | private.google_tokens | connection_id, encrypted_refresh_token |
-| brain_dumps, notes | טקסט, מצב, deleted_at |
-| ai_proposals | kind, payload, base_versions, state, expires_at |
-| private.ai_usage | user_id, model, tokens, cost, state |
+| notes | body, version, deleted_at |
+| brain_dumps | body, answers, suggestions (הצעות ושאלות), saved (מה שכבר אושר). ללא deleted_at: המחיקה סופית |
+| ai_proposals (שלב 6) | kind, payload, base_versions, state, expires_at |
+| private.ai_usage | user_id, model, tokens, cost. בלי טקסט |
 | mood_checks | mood 1–5, load 1–5, local_day |
 | groups, memberships, shared_lists | שם, חברים, רשימות |
 | invitations | group_id, token_hash, expires_at, consumed_at |
@@ -160,7 +162,7 @@ flowchart LR
 
 ## 8. API
 
-קלט ופלט נבדקים ב-Zod. שגיאות: 400 קלט, 401 לא מחובר, 403 או 404 אין הרשאה, 409 התנגשות, 429 מכסה, 503 שירות חיצוני. ההודעות בעברית.
+קלט ופלט נבדקים ב-Zod. שגיאות: 400 קלט, 401 לא מחובר, 403 או 404 אין הרשאה, 409 התנגשות, 429 מכסה, 502 ה-AI נכשל, 503 המערכת אינה זמינה. ההודעות בעברית.
 
 | תחום | פעולות |
 |---|---|
@@ -171,7 +173,9 @@ flowchart LR
 | duplicate | preview, apply |
 | calendar | GET calendar?from&to (אירועים, משימות משובצות ופעמים עתידיות של משימות חוזרות), events/:id, events/save, events/:id/delete, GET/PUT availability. גרירת משימה משתמשת ב-tasks/save |
 | google | connect, callback, refresh, disconnect |
-| ai | extract, plan, breakdown, weekly-summary, approve, reject |
+| notes | search, save, :id/delete, :id/restore, :id/task |
+| ai | status, extract; בהמשך plan, breakdown, weekly-summary |
+| brain-dumps | רשימה, קריאה, :id/approve, מחיקה של אחת או של הכול |
 | mood | save, history, delete |
 | groups | create, invite, invite-cancel, join, leave, assignment-set, assignment-respond |
 | events | זרם SSE של שינויים |
@@ -195,9 +199,13 @@ flowchart LR
 - טקסט של משתמש הוא מידע, לא הוראה. ל-AI אין גישה למסד הנתונים או לכלים.
 - תכנון מקבל משימות רלוונטיות, חלונות תפוסים בלי כותרות, ואת דיווח מצב הרוח האחרון של אותו יום, אם יש.
 - דירוג התחלתי ל-Top 3, ניתן לכוונון: מועד אחרון 40%, דחיפות 30%, דחיות 15%, משימה משותפת שאושרה 10%, איזון תחומים 5%. מצב רוח ועומס משפיעים על כמות המשימות ביום ועל התאמת השעות, לא על חשיבות המשימה.
-- הצעה פגה אחרי 30 דקות.
+- הצעת תכנון פגה אחרי 30 דקות. הצעות מפריקה אינן פגות, כי הן רק מוסיפות פריטים חדשים.
+- **פריקה:** השרת מסיר הצעה שהציטוט שלה אינו נמצא בטקסט, תאריך שעבר, קטגוריה שאינה קיימת וכפילות בתוך הרשימה. משימה פתוחה עם שם דומה מסומנת ככפולה לפי כללים קבועים, ואינה מסומנת לשמירה. שמות המשימות הקיימות אינם נשלחים ל-AI.
 - **תקרה: 5 דולר בחודש לכל המערכת**, נאכפת בשרת. בהגעה לתקרה מוצג הסבר, והניהול הידני ממשיך.
-- [פתוח] דגם, מחיר ואיכות בעברית נבדקים לפני שלב 5. הדגם מוגדר ב-`OPENAI_MODEL`. נדרש חשבון OpenAI API; מנוי ChatGPT אינו כולל אותו.
+- **ספק:** Gemini, במסלול החינמי. הדגמים לפי הסדר: `gemini-3.8-flash`, ואם הוא עמוס או שהמכסה נגמרה, `gemini-3.5-flash-lite`. אפשר לשנות ב-`AI_MODELS`.
+- מחירים שנבדקו ב-26.12.2026, למיליון אסימונים (קלט/פלט): 3.8 Flash ‏1.50$/7.50$ מ-1.1.2027, ‏3.5 Flash-Lite ‏0.30$/2.50$. במסלול החינמי אין חיוב, אבל השרת סופר כאילו יש, ולכן התקרה מחמירה.
+- במסלול החינמי Google רשאית להשתמש בטקסט לשיפור מוצריה. לכן כותבים בו נתוני דמה בלבד.
+- [פתוח] איכות ההצעות בעברית מול Gemini האמיתי נבדקת אחרי חיבור מפתח.
 
 ## 11. Google
 
@@ -216,7 +224,7 @@ flowchart LR
 
 ## 13. אבטחה
 
-- סודות נמצאים רק ב-`.env`, שאינו נכנס ל-Git. `.env.example` מכיל שמות בלבד.
+- סודות נמצאים רק ב-`.env` ובתיקייה `local`, שאינם נכנסים ל-Git. מפתח ה-AI נמצא ב-`local/ai-key.txt` ונשאר בשרת. `.env.example` מכיל שמות בלבד.
 - Content-Security-Policy, ללא הצגת HTML של משתמשים, והגבלת קצב להתחברות ול-AI.
 - יומני השרת אינם כוללים טקסט של משימות, פריקות, סיסמאות או אסימונים.
 - גיבוי: פקודה אחת ששומרת עותק של מסד הנתונים לקובץ, ופקודה שמשחזרת אותו. מגבים לפני כל שלב ולפני ההצגה.
@@ -230,7 +238,7 @@ flowchart LR
 |---|---|
 | DATABASE_URL, POSTGRES_PASSWORD | מסד הנתונים. יש ערך מקומי קבוע, כי המסד אינו נגיש מחוץ ל-Docker |
 | DEMO_PASSWORD, ADMIN_PASSWORD | חשבונות ההדגמה, לא חובה |
-| OPENAI_API_KEY, OPENAI_MODEL, AI_MONTHLY_BUDGET_USD | AI |
+| AI_MODELS, AI_MONTHLY_BUDGET_USD | AI, לא חובה. המפתח עצמו בקובץ `local/ai-key.txt` |
 | GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, TOKEN_ENCRYPTION_KEY | Google |
 
 הקוד עובר דרך Pull Request ב-GitHub, והבדיקות רצות ב-GitHub Actions.

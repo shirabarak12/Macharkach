@@ -1,6 +1,7 @@
 // Starts the real server on an empty test database (never the one with your data).
 import { register } from 'node:module';
 import pg from 'pg';
+import { startFakeAi } from './fake-ai.mjs';
 
 register('tsx/esm', import.meta.url, { data: true });
 const url = new URL(process.env.DATABASE_URL);
@@ -12,4 +13,5 @@ await admin.connect();
 await admin.query(`drop database if exists ${name} with (force)`);
 await admin.query(`create database ${name}`);
 await admin.end();
+startFakeAi(Number(new URL(process.env.GOOGLE_GEMINI_BASE_URL).port));
 await import('../../server/index.ts');

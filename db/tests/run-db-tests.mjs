@@ -915,7 +915,10 @@ try {
     await as(userA);
     const t = await db.query(`select id, version from public.task_save(null, '{"title":"פרטי"}', null, $1)`, [randomUUID()]);
     await as(adminId);
-    for (const table of ['tasks', 'task_history']) {
+    await as(userA);
+    await db.query(`select public.note_save(null, 'פרטי', null, $1)`, [randomUUID()]);
+    await as(adminId);
+    for (const table of ['tasks', 'task_history', 'notes', 'brain_dumps']) {
       assert.equal((await db.query(`select 1 from public.${table}`)).rowCount, 0, table);
     }
     const foreign = async (sql) => (await db.query(sql, [adminId])).rowCount;
@@ -923,6 +926,108 @@ try {
     assert.equal(await foreign('select 1 from public.preferences where user_id <> $1'), 0);
     assert.equal(await foreign('select 1 from public.categories where user_id <> $1'), 0);
     await expectError('select public.task_delete($1, $2, $3)', [t.rows[0].id, t.rows[0].version, randomUUID()], /task not found/);
+  });
+  // ---- Stage 5: notes, brain dumps, AI cap ----
+  const row = async (sql, params = []) => (await db.query(sql, params)).rows[0];
+  const addNote = (body = 'רעיון') => row('select * from public.note_save(null, $1, null, $2)', [body, randomUUID()]);
+  const addDump = (items = [{}, {}, {}]) =>
+    row('select * from public.brain_dump_store($1, $2, $3, null)', ['טקסט', '[]', JSON.stringify({ items, questions: [] })]);
+  const approve = (id, items, op = randomUUID()) => row('select * from public.brain_dump_approve($1, $2, $3)', [id, JSON.stringify(items), op]);
+
+  await test('notes: save, edit with version, delete, restore; other users see nothing', async () => {
+    await setupUsers();
+    await as(userA);
+    const n = await addNote('  ללמוד גיטרה ');
+    assert.equal(n.body, 'ללמוד גיטרה');
+    const e = await row('select * from public.note_save($1, $2, $3, $4)', [n.id, 'חדש', n.version, randomUUID()]);
+    await expectError('select public.note_save($1, $2, $3, $4)', [n.id, 'ישן', n.version, randomUUID()], /changed elsewhere/);
+    await expectError('select public.note_save(null, $1, null, $2)', ['  ', randomUUID()], /check constraint/);
+    await expectError(`insert into public.notes (user_id, body) values ($1, 'x')`, [userA], /permission denied/);
+    await db.query('select public.note_delete($1, $2)', [n.id, e.version]);
+    await as(userB);
+    assert.equal((await db.query('select 1 from public.notes')).rowCount, 0);
+    await expectError('select public.note_restore($1)', [n.id], /note not found/);
+    await as(userA);
+    await db.query('select public.note_restore($1)', [n.id]);
+    assert.equal((await row('select deleted_at from public.notes')).deleted_at, null);
+  });
+
+  await test('a note becomes a task once, and stays a note when the task is not valid', async () => {
+    await setupUsers();
+    await as(userA);
+    const n = await addNote();
+    const call = 'select public.note_to_task($1, $2, $3, $4) as id';
+    await expectError(call, [n.id, '{"title":""}', n.version, randomUUID()], /check constraint/);
+    assert.equal((await row('select deleted_at from public.notes')).deleted_at, null);
+    const args = [n.id, '{"title":"לקנות גיטרה"}', n.version, randomUUID()];
+    const first = await row(call, args);
+    assert.equal((await row(call, args)).id, first.id);
+    assert.equal((await db.query('select 1 from public.tasks')).rowCount, 1);
+    assert.notEqual((await row('select deleted_at from public.notes')).deleted_at, null);
+  });
+
+  await test('brain dump: nothing is saved before approval, and only the approved part after it', async () => {
+    await setupUsers();
+    await as(userA);
+    const d = await addDump();
+    const count = async (t) => (await db.query(`select 1 from public.${t}`)).rowCount;
+    assert.deepEqual([await count('tasks'), await count('notes')], [0, 0]);
+    const op = randomUUID();
+    const items = [{ index: 0, task: { title: 'לקנות חלב' } }, { index: 2, note: 'רעיון' }];
+    assert.deepEqual((await approve(d.id, items, op)).saved, [0, 2]);
+    assert.deepEqual((await approve(d.id, items, op)).saved, [0, 2]); // the same request again
+    assert.deepEqual([await count('tasks'), await count('notes')], [1, 1]);
+    const sql = 'select public.brain_dump_approve($1, $2, $3)';
+    await expectError(sql, [d.id, JSON.stringify([{ index: 0, task: { title: 'שוב' } }]), randomUUID()], /already approved/);
+    await expectError(sql, [d.id, JSON.stringify([{ index: 3, note: 'x' }]), randomUUID()], /no such suggestion/);
+    // One bad item: none of them is saved.
+    await expectError(sql, [d.id, JSON.stringify([{ index: 1, task: { title: 'טוב', due_date: '2020-01-01' } }]), randomUUID()], /in the past/);
+    assert.equal(await count('tasks'), 1);
+  });
+
+  await test('brain dump history: private, and deleting it keeps the approved tasks', async () => {
+    await setupUsers();
+    await as(userA);
+    const d = await addDump();
+    await approve(d.id, [{ index: 0, task: { title: 'לקנות חלב' } }]);
+    await as(userB);
+    assert.equal((await db.query('select 1 from public.brain_dumps')).rowCount, 0);
+    await expectError('select public.brain_dump_approve($1, $2, $3)', [d.id, '[]', randomUUID()], /dump not found/);
+    await db.query('select public.brain_dump_delete(null)');
+    await as(userA);
+    assert.equal((await db.query('select 1 from public.brain_dumps')).rowCount, 1);
+    await db.query('select public.brain_dump_delete(null)');
+    assert.equal((await db.query('select 1 from public.brain_dumps')).rowCount, 0);
+    assert.equal((await db.query('select 1 from public.tasks')).rowCount, 1);
+  });
+
+  await test('answers replace the earlier suggestions only while nothing was approved from them', async () => {
+    await setupUsers();
+    await as(userA);
+    const again = (id) => db.query(`select public.brain_dump_store('טקסט', '[]', '{"items":[],"questions":[]}', $1)`, [id]);
+    const a = await addDump();
+    await again(a.id);
+    assert.equal((await db.query('select 1 from public.brain_dumps')).rowCount, 1);
+    const b = await addDump();
+    await approve(b.id, [{ index: 0, note: 'רעיון' }]);
+    await again(b.id);
+    assert.equal((await db.query('select 1 from public.brain_dumps')).rowCount, 3);
+  });
+
+  await test('AI cap: held before the call, counted per month, and out of reach for users', async () => {
+    await setupUsers();
+    await asAdmin();
+    const reserve = async (cost) => (await row('select private.ai_reserve($1, $2, $3, 5) as id', [userA, 'm', cost])).id;
+    const id = await reserve(3);
+    assert.ok(id);
+    assert.equal(await reserve(2.5), null);
+    await db.query('update private.ai_usage set cost_usd = 1 where id = $1', [id]);
+    assert.ok(await reserve(2.5));
+    await db.query(`update private.ai_usage set created_at = now() - interval '40 days'`);
+    assert.equal(Number((await row('select private.ai_month_cost() as c')).c), 0);
+    await as(userA);
+    await expectError('select * from private.ai_usage', [], /permission denied/);
+    await expectError('select private.ai_reserve($1, $2, 0, 5)', [userA, 'm'], /permission denied/);
   });
 } catch (err) {
   failures++;

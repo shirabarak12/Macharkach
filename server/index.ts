@@ -1,3 +1,4 @@
+import { prepareKeyFile } from './ai/config';
 import { buildApp } from './app';
 import { createPool } from './db';
 import { migrate } from './migrate';
@@ -16,6 +17,7 @@ if (applied.length) console.log(`Database updated: ${applied.join(', ')}`);
 if (process.env.SEED_DEMO !== 'false') {
   const file = await seedDemo(pool);
   if (file) console.log('Demo accounts created. The passwords are in local/demo-accounts.txt');
+  prepareKeyFile();
 }
 
 const app = await buildApp(pool);
@@ -25,6 +27,7 @@ console.log(`Macharkach is ready: http://localhost:${port}`);
 async function cleanUp() {
   try {
     await pool.query('select private.purge_deleted_tasks()');
+    await pool.query(`delete from public.notes where deleted_at < now() - interval '30 days'`);
     await pool.query('delete from private.sessions where expires_at < now()');
     await pool.query('delete from private.idempotency where expires_at < now()');
   } catch (err) {
