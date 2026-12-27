@@ -42,7 +42,7 @@ test.describe('stage 2 – the task screen', () => {
     expect((await data.tasks(user))[0]).toMatchObject({ scheduled_date: '2027-01-05', scheduled_start: null, due_date: '2027-01-10' });
 
     // Filled details are not hidden when the task is opened again.
-    await list.getByRole('link', { name: 'לתקן את הברז' }).click();
+    await list.getByRole('link', { name: 'לתקן את הברז', exact: true }).click();
     await expect(main.getByLabel('תיאור')).toHaveValue('המטבח');
   });
 

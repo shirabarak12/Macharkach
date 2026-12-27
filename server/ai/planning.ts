@@ -96,3 +96,44 @@ ${SAFETY}`;
 
 export const stepsInput = (task: { title: string; description: string | null }, existing: string[]) =>
   JSON.stringify({ task: task.title, details: task.description, existing });
+
+// ---- Another time for tasks that are postponed ----
+/** The shape of whenOutputSchema (shared/postpone.ts). */
+export const whenOutput = {
+  type: 'object',
+  properties: {
+    items: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          ref: { type: 'integer', description: 'The "ref" of a task from the list.' },
+          day: { ...text, description: 'YYYY-MM-DD, one of the given days.' },
+          start: { type: ['string', 'null'], description: 'HH:MM inside a free window of that day, or null when the day has none.' },
+          reason: { ...text, description: 'Hebrew, up to 10 words: why this time.' },
+        },
+        required: ['ref', 'day', 'start', 'reason'],
+        additionalProperties: false,
+      },
+    },
+  },
+  required: ['items'],
+  additionalProperties: false,
+};
+
+export const whenInstructions = `You suggest a new time for tasks that a person wants to postpone in a personal task manager. The person reviews it before anything is saved.
+
+Rules:
+- Every task from the list gets exactly one time, by its "ref".
+- Only a day from "days", and an hour completely inside one of its free windows. Tasks must not overlap.
+- Not after "due" when there is room before it. Spread the tasks over the days instead of filling one day.
+- Never criticise the postponing.
+${SAFETY}`;
+
+export const whenInput = (tasks: PlannableTask[], days: Array<{ day: string; free_windows: Window[] }>, categories: Map<string, string>, tz: string) =>
+  JSON.stringify({
+    days,
+    tasks: tasks.map((t, ref) => ({
+      ref, title: t.title, minutes: t.duration_minutes, due: dueDay(t, tz), urgency: t.urgency, category: categories.get(t.category_id ?? '') ?? null, times_postponed: t.postponed_count ?? 0,
+    })),
+  });

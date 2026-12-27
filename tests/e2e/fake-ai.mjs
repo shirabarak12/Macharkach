@@ -33,10 +33,14 @@ function planDay({ tasks }) {
   };
 }
 
+/** Everything on the second free day, all at the same hour. The server must spread them. */
+const newTimes = ({ tasks, days }) => ({ items: tasks.map((t) => ({ ref: t.ref, day: days[1].day, start: '11:00', reason: 'יום רגוע יותר' })) });
+
 const steps = ({ existing }) => ({ steps: ['לפתוח מסמך חדש', 'לכתוב ראשי פרקים', 'לכתוב טיוטה', ...existing], minutes: 90 });
 
 /** Which question is it, and what is its text. */
 function route(input) {
+  if (input.days) return [JSON.stringify(input.tasks), newTimes];
   if (input.tasks) return [JSON.stringify(input.tasks), planDay];
   if (input.task) return [input.task, steps];
   return [input.text, answer];

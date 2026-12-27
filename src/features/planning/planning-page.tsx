@@ -13,6 +13,7 @@ import { CategoryBadge } from '@/features/categories/category-badge';
 import { useMoods } from '@/features/mood/api';
 import { useToday } from '@/features/tasks/use-today';
 import { useUnsaved } from '@/features/tasks/use-unsaved';
+import { cn } from '@/lib/cn';
 import { ApiError } from '@/lib/api';
 import type { Task } from '@/lib/types';
 import { addMinutes, calendarItems, type AvailabilityRow, type CalendarData } from '@shared/calendar';
@@ -265,6 +266,9 @@ function Review({ plan, tasks, calendar, availability, tz }: ReviewProps) {
               ) : null;
             })}
           </ul>
+          <Link to={`/tasks/postpone?ids=${payload.left.flatMap((l) => (byId.has(l.taskId) ? l.taskId : [])).join(',')}`} state={{ from: '/' }} className={cn(buttonClasses('outline'), 'w-fit')}>
+            מחרכך למה שלא נכנס
+          </Link>
         </section>
       )}
       {failure && <ErrorNotice>{failure}</ErrorNotice>}

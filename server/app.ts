@@ -8,6 +8,7 @@ import { authRoutes } from './routes/auth';
 import { dataRoutes } from './routes/data';
 import { notesRoutes } from './routes/notes';
 import { planningRoutes } from './routes/planning';
+import { postponeRoutes } from './routes/postpone';
 
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 const dist = join(import.meta.dirname, '..', 'dist');
@@ -52,6 +53,7 @@ export async function buildApp(pool: Db): Promise<FastifyInstance> {
   dataRoutes(app, pool);
   notesRoutes(app, pool);
   planningRoutes(app, pool);
+  postponeRoutes(app, pool);
 
   if (existsSync(dist)) {
     await app.register(fastifyStatic, {

@@ -30,7 +30,7 @@ test('stage 3 – a task with three subtasks, one of them completed', async ({ p
 
   await expect(list(page)).toHaveCount(1);
   await expect(list(page)).toContainText('0 מתוך 3 תתי-משימות');
-  await page.getByRole('link', { name: 'לארגן יום הולדת' }).click();
+  await page.getByRole('link', { name: 'לארגן יום הולדת', exact: true }).click();
   await main(page).getByLabel('סימון כהושלמה: להזמין עוגה').click();
   await expect(main(page).getByText('1 מתוך 3 הושלמו')).toBeVisible();
   await main(page).getByRole('button', { name: 'שינוי שם: לקנות מתנה' }).click();
@@ -102,7 +102,7 @@ test('stage 3 – leaving a task that was not saved asks first', async ({ page, 
   await expect(dialog).toBeHidden();
 
   // Closing the tab: the browser asks.
-  await list(page).getByRole('link').click();
+  await list(page).getByRole('link').first().click();
   await main(page).getByLabel('שם המשימה').fill('שם אחר');
   const asked = page.waitForEvent('dialog');
   void page.reload().catch(() => undefined);
@@ -131,7 +131,7 @@ test('stage 3 – a task cannot be added for a day that passed', async ({ page, 
   await data.makeOverdue(user);
   await page.reload();
   await expect(list(page)).toContainText('באיחור');
-  await list(page).getByRole('link').click();
+  await list(page).getByRole('link').first().click();
   await main(page).getByLabel('שם המשימה').fill('באיחור קל');
   await save(page);
   await expect(list(page)).toContainText('באיחור קל');
@@ -150,7 +150,7 @@ test('stage 3 – a weekly task: change one time, then all the following ones', 
   await expect(list(page).first()).toContainText('חוזרת');
 
   // Only this time: the second one moves a day later.
-  await list(page).nth(1).getByRole('link').click();
+  await list(page).nth(1).getByRole('link').first().click();
   await main(page).getByLabel('מתי', { exact: true }).fill(addDays(second, 1));
   await save(page);
   await choose(page, 'רק הפעם הזאת');
@@ -158,7 +158,7 @@ test('stage 3 – a weekly task: change one time, then all the following ones', 
   await expect(list(page).first()).toContainText(short(first));
 
   // This one and all the following ones: a new name and an hour.
-  await list(page).first().getByRole('link').click();
+  await list(page).first().getByRole('link').first().click();
   await main(page).getByLabel('שם המשימה').fill('חוג פיסול');
   await main(page).getByLabel('שעה (לא חובה)').fill('18:00');
   await save(page);
@@ -185,7 +185,7 @@ test('stage 3 – a monthly task on 31 January is in February too', async ({ pag
   await expect(list(page)).toHaveCount(2);
   await expect(list(page).nth(1)).toContainText(`${feb}.2`);
   // The February one still says that the series is of the 31st.
-  await list(page).nth(1).getByRole('link').click();
+  await list(page).nth(1).getByRole('link').first().click();
   await expect(page.getByTestId('recurrence-preview')).toContainText('כל חודש ב-31');
 });
 
@@ -201,19 +201,19 @@ test('stage 3 – end after a number of times, stop a series, delete all followi
   await save(page);
   await expect(list(page)).toHaveCount(2);
 
-  await list(page).first().getByRole('link').click();
+  await list(page).first().getByRole('link').first().click();
   await repeats(page).selectOption({ label: 'לא חוזרת' });
   await save(page);
   await choose(page, 'הפסקת החזרה');
   await expect(list(page)).toHaveCount(1);
   await expect(list(page)).not.toContainText('חוזרת');
 
-  await list(page).first().getByRole('link').click();
+  await list(page).first().getByRole('link').first().click();
   await main(page).getByRole('button', { name: 'עוד פרטים' }).click();
   await repeats(page).selectOption({ label: 'כל יום' });
   await save(page);
   await expect(list(page)).toHaveCount(3);
-  await list(page).nth(1).getByRole('link').click();
+  await list(page).nth(1).getByRole('link').first().click();
   await main(page).getByRole('button', { name: 'מחיקה', exact: true }).click();
   await choose(page, 'הפעם הזאת וכל הבאות');
   await expect(list(page)).toHaveCount(1);
@@ -224,7 +224,7 @@ test('stage 3 – a change of the series in another window is not overwritten', 
   await newTask(page, 'יומן');
   await repeats(page).selectOption({ label: 'כל יום' });
   await save(page);
-  await list(page).first().getByRole('link').click();
+  await list(page).first().getByRole('link').first().click();
   const other = await page.context().newPage();
   await other.goto(page.url());
   await other.getByLabel('שם המשימה').fill('יומן אישי');
@@ -268,7 +268,7 @@ for (const theme of ['light', 'dark'] as const) {
     await save(page);
     await expect(list(page)).toHaveCount(2);
     await check('list');
-    await list(page).first().getByRole('link').click();
+    await list(page).first().getByRole('link').first().click();
     await main(page).getByLabel('סימון כהושלמה: צעד ראשון').click();
     await expect(main(page).getByText('1 מתוך 2 הושלמו')).toBeVisible();
     await check('edit');

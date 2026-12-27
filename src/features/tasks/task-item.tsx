@@ -1,6 +1,6 @@
 import { useId, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { ChevronDown, ListChecks, Plus, Repeat, Trash2 } from 'lucide-react';
+import { Link, useLocation } from 'react-router-dom';
+import { CalendarArrowUp, ChevronDown, ListChecks, Plus, Repeat, Trash2 } from 'lucide-react';
 import type { Category, Task } from '@/lib/types';
 import { cn } from '@/lib/cn';
 import { CategoryBadge } from '@/features/categories/category-badge';
@@ -24,6 +24,7 @@ export function TaskItem({ task, category, tz, today, now, busy, onToggle, onDel
   const dates = taskDateLabel(task, tz, today);
   const [open, setOpen] = useState(false);
   const panelId = useId();
+  const { pathname } = useLocation();
   const total = task.subtasks_total ?? 0;
   return (
     <li className="flex items-start gap-s2 min-h-touch py-s2 px-s3 border-b border-divider last:border-b-0">
@@ -61,20 +62,33 @@ export function TaskItem({ task, category, tz, today, now, busy, onToggle, onDel
             {overdue && <span className="font-bold text-danger">⚠ באיחור</span>}
           </div>
         )}
-        {(total > 0 || !done) && (
-          <button
-            type="button"
-            aria-expanded={open}
-            aria-controls={open ? panelId : undefined}
-            aria-label={total > 0 ? undefined : `תתי-משימות: ${task.title}`}
-            onClick={() => setOpen(!open)}
-            className="inline-flex items-center gap-s1 w-fit min-h-touch pe-s2 bg-transparent border-0 text-sm text-text cursor-pointer"
-          >
-            {total > 0 ? <ListChecks className="size-4" aria-hidden={true} /> : <Plus className="size-4" aria-hidden={true} />}
-            {total > 0 ? `${task.subtasks_done} מתוך ${total} תתי-משימות` : 'תתי-משימות'}
-            {total > 0 && <ChevronDown className={cn('size-4', open && 'rotate-180')} aria-hidden={true} />}
-          </button>
-        )}
+        <div className="flex flex-wrap items-center gap-x-s4">
+          {(total > 0 || !done) && (
+            <button
+              type="button"
+              aria-expanded={open}
+              aria-controls={open ? panelId : undefined}
+              aria-label={total > 0 ? undefined : `תתי-משימות: ${task.title}`}
+              onClick={() => setOpen(!open)}
+              className="inline-flex items-center gap-s1 w-fit min-h-touch pe-s2 bg-transparent border-0 text-sm text-text cursor-pointer"
+            >
+              {total > 0 ? <ListChecks className="size-4" aria-hidden={true} /> : <Plus className="size-4" aria-hidden={true} />}
+              {total > 0 ? `${task.subtasks_done} מתוך ${total} תתי-משימות` : 'תתי-משימות'}
+              {total > 0 && <ChevronDown className={cn('size-4', open && 'rotate-180')} aria-hidden={true} />}
+            </button>
+          )}
+          {!done && (
+            <Link
+              to={`/tasks/postpone?ids=${task.id}`}
+              state={{ from: pathname }}
+              aria-label={`מחרכך: ${task.title}`}
+              className="inline-flex items-center gap-s1 min-h-touch pe-s2 text-sm text-text no-underline"
+            >
+              <CalendarArrowUp className="size-4" aria-hidden={true} />
+              מחרכך
+            </Link>
+          )}
+        </div>
         {open && (
           <div id={panelId}>
             <SubtasksPanel task={task} tz={tz} />

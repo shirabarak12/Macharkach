@@ -1134,6 +1134,60 @@ try {
     await move({ scheduled_date: dayFrom(4) });
     assert.equal(await count(), 1);
   });
+
+  // ---- Stage 7: postponing, undo, copying ----
+  const postponedToday = async () => (await row('select public.postponed_today() as n')).n;
+  const undo = (op) => db.query('select public.tasks_postpone_undo($1)', [op]);
+
+  await test('postpone: all or none, counted one by one, and undo takes back the tasks and the count', async () => {
+    await setupUsers();
+    await as(userA);
+    const [a, b] = [await addTask({ title: 'א', scheduled_start: at(0, '20:00'), due_date: dayFrom(0) }), await addTask({ title: 'ב', scheduled_date: dayFrom(0) })];
+    const move = (items, op) => db.query('select public.tasks_postpone($1, $2)', [JSON.stringify(items), op]);
+    const op = randomUUID();
+    const items = [{ id: a.id, version: a.version, scheduled_start: at(1, '20:00') }, { id: b.id, version: b.version }];
+    await expectError('select public.tasks_postpone($1, $2)', [JSON.stringify([items[0], { ...items[1], version: 7 }]), randomUUID()], /task changed elsewhere/);
+    assert.equal(await postponedToday(), 0);
+    await move(items, op);
+    await move(items, op);
+    assert.equal(await postponedToday(), 2);
+    const state = async () => (await db.query('select scheduled_date, scheduled_start, due_date::text as due from public.tasks order by title')).rows;
+    assert.deepEqual([(await state())[1].scheduled_date, (await state())[0].due], [null, dayFrom(0)]);
+    await as(userB);
+    assert.equal(await postponedToday(), 0);
+    await expectError('select public.tasks_postpone_undo($1)', [op], /nothing to undo/);
+    await as(userA);
+    await undo(op);
+    assert.equal(await postponedToday(), 0);
+    assert.equal(new Date((await state())[0].scheduled_start).toISOString(), new Date(at(0, '20:00')).toISOString());
+    await expectError('select public.tasks_postpone_undo($1)', [op], /nothing to undo/);
+  });
+
+  await test('postpone: undo is refused after another change', async () => {
+    await setupUsers();
+    await as(userA);
+    const t = await addTask({ title: 'א', scheduled_date: dayFrom(0) });
+    const op = randomUUID();
+    await db.query('select public.tasks_postpone($1, $2)', [JSON.stringify([{ id: t.id, version: t.version, scheduled_date: dayFrom(1) }]), op]);
+    await db.query('select public.tasks_postpone($1, $2)', [JSON.stringify([{ id: t.id, version: Number(t.version) + 1, scheduled_date: dayFrom(2) }]), randomUUID()]);
+    await expectError('select public.tasks_postpone_undo($1)', [op], /task changed elsewhere/);
+    assert.equal(await postponedToday(), 2);
+  });
+
+  await test('copying: new tasks with their steps, once, and none when one is not valid', async () => {
+    await setupUsers();
+    await as(userA);
+    const copy = (items, op) => db.query('select public.tasks_copy($1, $2)', [JSON.stringify(items), op]);
+    const good = { title: 'א', scheduled_date: dayFrom(1), status: 'not_started', subtasks: ['צעד'] };
+    await expectError('select public.tasks_copy($1, $2)', [JSON.stringify([good, { title: '' }]), randomUUID()], /./);
+    const op = randomUUID();
+    await copy([good, { ...good, title: 'ב', subtasks: [] }], op);
+    await copy([good, { ...good, title: 'ב', subtasks: [] }], op);
+    assert.deepEqual((await db.query('select title from public.tasks order by title')).rows.map((r) => r.title), ['א', 'ב', 'צעד']);
+    assert.equal(await postponedToday(), 0);
+    await asAnon();
+    await expectError('select public.tasks_copy($1, $2)', ['[]', randomUUID()], /permission denied/);
+  });
 } catch (err) {
   failures++;
   results.push(`  ✗ setup failed: ${err.message}`);

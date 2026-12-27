@@ -7,11 +7,13 @@ import { Button, buttonClasses } from '@/components/ui/button';
 import { TextField } from '@/components/ui/field';
 import { SelectField } from '@/components/ui/select';
 import { ChoiceDialog, ConfirmDialog } from '@/components/ui/dialog';
-import { ErrorNotice, Loading } from '@/components/ui/status';
+import { ErrorNotice, InfoNotice, Loading } from '@/components/ui/status';
 import { useToast } from '@/components/ui/toast';
 import { useCategories } from '@/features/categories/api';
 import { useBack } from '@/features/calendar/links';
 import { TimeWarnings } from '@/features/calendar/time-warnings';
+import { StepsHint } from '@/features/postpone/steps-hint';
+import { usePostponeGuard } from '@/features/postpone/use-postpone-guard';
 import type { Task } from '@/lib/types';
 import { cn } from '@/lib/cn';
 import {
@@ -30,6 +32,7 @@ import {
   type TaskForm,
 } from '@shared/tasks';
 import { DEFAULT_TASK_MINUTES, addMinutes, type CalendarItem } from '@shared/calendar';
+import { isPostponement, lateWarning } from '@shared/postpone';
 import { isValidDay, isValidTime } from '@shared/zoned';
 import {
   dayOfWeek,
@@ -116,7 +119,12 @@ function TaskEditor({ task, series }: { task: Task | null; series: RecurrenceInf
   const initial = base.task ? taskToForm(base.task, tz) : emptyTaskForm;
   const form = useForm<TaskForm>({ resolver: zodResolver(taskFormSchema), defaultValues: initial });
   const { errors, isSubmitting, isDirty } = form.formState;
-  const [date, time, minutes, status] = useWatch({ control: form.control, name: ['scheduledDate', 'scheduledTime', 'durationMinutes', 'status'] });
+  const [date, time, minutes, status, dueDate, dueTime] = useWatch({
+    control: form.control,
+    name: ['scheduledDate', 'scheduledTime', 'durationMinutes', 'status', 'dueDate', 'dueTime'],
+  });
+  const late = status === 'completed' ? null : lateWarning({ ...initial, scheduledDate: date, scheduledTime: time, dueDate, dueTime });
+  const guard = usePostponeGuard();
   const [repeat, setRepeat] = useState<Repeat>(() => repeatOf(series, initial.scheduledDate));
   const [repeatErrors, setRepeatErrors] = useState<RecurrenceErrors>({});
   const [subtasks, setSubtasks] = useState<string[]>([]);
@@ -175,6 +183,8 @@ function TaskEditor({ task, series }: { task: Task | null; series: RecurrenceInf
     setAsk(null);
     setErrorKind(null);
     setLastScope(scope);
+    const postpones = task !== null && !isSubtask && scope !== 'future' && values.status !== 'completed' && isPostponement(initial.scheduledDate, values.scheduledDate);
+    if (!(await guard.mayPostpone(postpones ? 1 : 0, task?.id ?? null))) return;
     const id = task?.id ?? null;
     const version = from.task?.version ?? null;
     const typed = subtaskText.trim();
@@ -279,6 +289,7 @@ function TaskEditor({ task, series }: { task: Task | null; series: RecurrenceInf
     <div className="grid gap-s5 max-w-[640px]">
       <BackToTasks />
       <h1 className="text-title">{task ? 'פרטי משימה' : 'משימה חדשה'}</h1>
+      {task && <StepsHint task={task} />}
       <form noValidate onSubmit={(e) => void onSubmit(e)} className="grid gap-s4">
         <TextField label="שם המשימה" required maxLength={200} error={errors.title?.message} {...form.register('title')} />
         <fieldset className="border-0 p-0 m-0 min-w-0">
@@ -289,6 +300,7 @@ function TaskEditor({ task, series }: { task: Task | null; series: RecurrenceInf
           </div>
         </fieldset>
         <TimeWarnings item={draft} />
+        <div role="status">{late && <InfoNotice>{late} אפשר לשמור גם כך.</InfoNotice>}</div>
 
         <Controller
           control={form.control}
@@ -421,6 +433,7 @@ function TaskEditor({ task, series }: { task: Task | null; series: RecurrenceInf
       </form>
 
       {unsaved.dialog}
+      {guard.dialog}
       <ChoiceDialog
         open={ask === 'save'}
         title="המשימה הזאת חוזרת. מה לשנות?"

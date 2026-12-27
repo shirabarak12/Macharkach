@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Button } from '@/components/ui/button';
+import { CalendarArrowUp } from 'lucide-react';
+import { Button, buttonClasses } from '@/components/ui/button';
 import { ErrorNotice, Loading } from '@/components/ui/status';
 import { useToast } from '@/components/ui/toast';
 import { useCategories } from '@/features/categories/api';
@@ -9,6 +10,7 @@ import { TaskItem } from '@/features/tasks/task-item';
 import { useTaskActions } from '@/features/tasks/use-task-actions';
 import { useUnsaved } from '@/features/tasks/use-unsaved';
 import { useToday } from '@/features/tasks/use-today';
+import { cn } from '@/lib/cn';
 import { TASK_ERROR_TEXT, classifyTaskError, emptyTaskForm, formToFields, progressText } from '@shared/tasks';
 
 /** S03: today's tasks (planned for today or due today) and quick add (FR04). Never invents tasks. */
@@ -116,6 +118,12 @@ export function TodayTasks() {
             />
           ))}
         </ul>
+      )}
+      {tasks.length - done > 1 && (
+        <Link to="/tasks/postpone" state={{ from: '/' }} className={cn(buttonClasses('outline'), 'w-fit')}>
+          <CalendarArrowUp className="size-5" aria-hidden={true} />
+          מחרכך לכמה משימות
+        </Link>
       )}
       {tasks.length > 0 && !list.hasNextPage && (
         <p className="m-0 font-bold" data-testid="progress">

@@ -1,6 +1,6 @@
 import { lazy, Suspense, useMemo } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Copy, Plus } from 'lucide-react';
 import { Button, buttonClasses } from '@/components/ui/button';
 import { ErrorNotice, InfoNotice, Loading } from '@/components/ui/status';
 import { useTaskList } from '@/features/tasks/api';
@@ -37,10 +37,16 @@ export function CalendarPage() {
     <div className="grid gap-s4 min-w-0">
       <header className="flex flex-wrap items-center justify-between gap-s3">
         <h1 className="text-title">יומן</h1>
-        <Link to={`/calendar/new?day=${day < today ? today : day}`} state={{ from: `/calendar?view=${view}&day=${day}` }} className={buttonClasses('primary')}>
-          <Plus className="size-5" aria-hidden={true} />
-          אירוע חדש
-        </Link>
+        <div className="flex flex-wrap gap-s2">
+          <Link to={`/calendar/duplicate?day=${day}`} className={buttonClasses('outline')}>
+            <Copy className="size-5" aria-hidden={true} />
+            שכפול יום
+          </Link>
+          <Link to={`/calendar/new?day=${day < today ? today : day}`} state={{ from: `/calendar?view=${view}&day=${day}` }} className={buttonClasses('primary')}>
+            <Plus className="size-5" aria-hidden={true} />
+            אירוע חדש
+          </Link>
+        </div>
       </header>
 
       <div className="flex flex-wrap items-center gap-s2">

@@ -24,6 +24,8 @@ import { NotesPage, NotesTrashPage } from '@/features/notes/notes-page';
 import { MoodPage } from '@/features/mood/mood-page';
 import { PlanningPage } from '@/features/planning/planning-page';
 import { StepsPage } from '@/features/planning/steps-page';
+import { DuplicateDayPage } from '@/features/calendar/duplicate-page';
+import { PostponePage } from '@/features/postpone/postpone-page';
 import { CategoriesPage } from '@/features/categories/categories-page';
 
 export const router = createBrowserRouter([
@@ -47,11 +49,13 @@ export const router = createBrowserRouter([
               { path: '/tasks', element: <TasksPage /> },
               { path: '/tasks/new', element: <TaskEditorPage /> },
               { path: '/tasks/trash', element: <TrashPage /> },
+              { path: '/tasks/postpone', element: <PostponePage /> },
               { path: '/tasks/:id', element: <TaskEditorPage /> },
               { path: '/tasks/:id/steps', element: <StepsPage /> },
               { path: '/planning', element: <PlanningPage /> },
               { path: '/mood', element: <MoodPage /> },
               { path: '/calendar', element: <CalendarPage /> },
+              { path: '/calendar/duplicate', element: <DuplicateDayPage /> },
               { path: '/calendar/new', element: <EventEditorPage /> },
               { path: '/calendar/events/:id', element: <EventEditorPage /> },
               { path: '/brain-dump', element: <BrainDumpPage /> },
