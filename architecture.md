@@ -65,7 +65,7 @@ flowchart LR
     app.ts             # אבטחה, שגיאות וקובצי האפליקציה
     db.ts              # חיבור, טרנזקציה עם זהות המשתמש
     seed.ts            # חשבונות ונתוני הדגמה
-    routes/            # auth, data (פרופיל, משימות, קטגוריות, יומן, ניהול), notes (פתקים, AI ופריקות); בהמשך Google וקבוצות
+    routes/            # auth, data (פרופיל, משימות, קטגוריות, יומן, ניהול), notes (פתקים, AI ופריקות), planning (תכנון, מצב רוח ופירוק), postpone (דחייה ושכפול יום); בהמשך Google וקבוצות
     ai/                # מפתח, דגמים, תקרה, הוראות ל-AI; gemini.ts הוא הקובץ היחיד שתלוי בספק
   db/
     migrations/
@@ -84,10 +84,10 @@ flowchart LR
 | S02 | /onboarding |
 | S03 | / |
 | S04, S05 | /tasks, /tasks/new, /tasks/:id |
-| S06, S10 | /calendar, /calendar/new, /calendar/events/:id, /settings/availability; בהמשך /calendar/duplicate |
+| S06, S10 | /calendar, /calendar/new, /calendar/events/:id, /settings/availability, /calendar/duplicate |
 | S07 | /brain-dump, /brain-dump/:id, /notes, /notes/trash, /settings/ai |
-| S08 | /planning |
-| S09 | /tasks/:id/postpone, וגם חלון לדחייה מרובה |
+| S08 | /planning, /tasks/:id/steps (פירוק) |
+| S09 | /tasks/postpone?ids=… למשימה אחת או לכמה; בלי ids בוחרים ממשימות היום |
 | S11, S12 | /groups, /groups/:id/lists/:listId, /invite/:token |
 | S13 | /mood |
 | S14 | /progress |
@@ -106,18 +106,18 @@ flowchart LR
 | auth.users | id, email ייחודי, password_hash, role user/admin, blocked_at. ‏google_sub נוסף בשלב 10 |
 | private.sessions | token_hash, user_id, expires_at |
 | profiles | display_name, onboarding_done, adult_confirmed_at, terms_version, privacy_version |
-| preferences | timezone, address_form female/male/plural, theme light/dark/system, ai_enabled, morning_suggestion, reminder_enabled, life_areas, challenge |
+| preferences | timezone, address_form female/male/plural, theme light/dark/system, ai_enabled, proactive_enabled (הצעת הבוקר), reminder_enabled, life_areas, challenge |
 | availability | weekday, start_local, end_local, kind available/break/personal. אין הגדרה: אין הערות על שעות |
 | categories | user_id, name, color |
 | tasks | owner_id או list_id, title, description, category_id, status, urgency, due_date/due_at, scheduled_date, scheduled_start/end, duration_minutes, parent_id, recurrence_id, occurrence_key, occurrence_detached, completed_at, deleted_at |
 | recurrence_rules | frequency, repeat_interval, weekdays, month_day, start_date, until_date, max_count, timezone, template, generated_until, replaced_by, stopped_at |
-| task_history | event_type, old_schedule, new_schedule, local_day, operation_id, reversed_at |
+| task_history | event_type, old_schedule, new_schedule, local_day, operation_id, postponed (נספר כדחייה), reversed_at |
 | calendar_events | user_id, title, description, category_id, ימים שלמים (start_date, end_date) או שעות (starts_at, ends_at), timezone, completed_at (סומן שקרה), version. source ו-external_id יתווספו בשלב של Google |
 | google_connections | user_id, state, selected_calendars, last_sync_at |
 | private.google_tokens | connection_id, encrypted_refresh_token |
 | notes | body, version, deleted_at |
 | brain_dumps | body, answers, suggestions (הצעות ושאלות), saved (מה שכבר אושר). ללא deleted_at: המחיקה סופית |
-| ai_proposals (שלב 6) | kind, payload, base_versions, state, expires_at |
+| ai_proposals | origin asked/morning, target_day, payload (מזהי משימות, גרסאות, שעות וסיבות), state. נמחקות אחרי יומיים |
 | private.ai_usage | user_id, model, tokens, cost. בלי טקסט |
 | mood_checks | mood 1–5, load 1–5, local_day |
 | groups, memberships, shared_lists | שם, חברים, רשימות |
@@ -169,12 +169,13 @@ flowchart LR
 | auth | signup, login, logout, me |
 | admin | users-list, user-create, user-block, user-unblock, password-reset |
 | tasks | save, complete, delete, restore, search, subtasks, recurring (יצירה), recurrence (קריאה), recurrence/future, recurrence/stop |
-| postpone | preview, apply, undo |
-| duplicate | preview, apply |
+| postpone | today (כמה נדחו היום), suggest, שמירה, undo |
+| days | copy |
+| plans | קריאה ליום, יצירה, morning, :id/approve, :id/reject; וגם GET top |
 | calendar | GET calendar?from&to (אירועים, משימות משובצות ופעמים עתידיות של משימות חוזרות), events/:id, events/save, events/:id/delete, GET/PUT availability. גרירת משימה משתמשת ב-tasks/save |
 | google | connect, callback, refresh, disconnect |
 | notes | search, save, :id/delete, :id/restore, :id/task |
-| ai | status, extract; בהמשך plan, breakdown, weekly-summary |
+| ai | status, extract, tasks/:id/steps/ask; בהמשך weekly-summary |
 | brain-dumps | רשימה, קריאה, :id/approve, מחיקה של אחת או של הכול |
 | mood | save, history, delete |
 | groups | create, invite, invite-cancel, join, leave, assignment-set, assignment-respond |
@@ -182,7 +183,7 @@ flowchart LR
 
 ## 9. כללים עסקיים
 
-- **דחייה:** משווים את היום המקומי של ״מתי״ לפני ואחרי. יום מאוחר יותר, או מעבר ל״ללא מועד״, הוא דחייה. שינוי שעה באותו יום אינו דחייה. הכלל חל גם על עריכה ידנית וגרירה. מהדחייה הרביעית ביום נדרש אישור נוסף. שתי דחיות של אותה משימה מביאות הצעה לפירוק.
+- **דחייה:** משווים את היום המקומי של ״מתי״ לפני ואחרי. יום מאוחר יותר, או מעבר ל״ללא מועד״, הוא דחייה. שינוי שעה באותו יום אינו דחייה. הכלל חל גם על עריכה ידנית וגרירה. מהדחייה הרביעית ביום נדרש אישור נוסף. שתי דחיות של אותה משימה מביאות הצעה לפירוק. טריגר על `task_history` מחליט אם שינוי הוא דחייה, ולכן כל הדרכים נספרות באותו כלל. אישור תכנון אינו נספר.
 - **שכפול יום:** תצוגה מקדימה, ואז יצירה בטרנזקציה אחת. בלי היסטוריה, אירועים, משימות משותפות או מועד אחרון.
 - **תזכורת:** הדפדפן בודק פריטים קרובים כשהאפליקציה פתוחה, ומציג הודעה אחת לכל פריט, 15 דקות מראש.
 - **התקדמות:** מחושבת מ-`task_history`, כך שמשימה שנדחתה נשארת בחישוב.
@@ -199,6 +200,7 @@ flowchart LR
 - טקסט של משתמש הוא מידע, לא הוראה. ל-AI אין גישה למסד הנתונים או לכלים.
 - תכנון מקבל משימות רלוונטיות, חלונות תפוסים בלי כותרות, ואת דיווח מצב הרוח האחרון של אותו יום, אם יש.
 - דירוג התחלתי ל-Top 3, ניתן לכוונון: מועד אחרון 40%, דחיפות 30%, דחיות 15%, משימה משותפת שאושרה 10%, איזון תחומים 5%. מצב רוח ועומס משפיעים על כמות המשימות ביום ועל התאמת השעות, לא על חשיבות המשימה.
+- ה-AI בוחר, מסביר ומעריך משך. השרת הוא שמשבץ: שעה תפוסה או מחוץ לזמינות מוחלפת בזמן פנוי, ומשימה שאינה ברשימה נמחקת. בלי תשובה מה-AI, אותם כללים בונים הצעה לבד.
 - הצעת תכנון פגה אחרי 30 דקות. הצעות מפריקה אינן פגות, כי הן רק מוסיפות פריטים חדשים.
 - **פריקה:** השרת מסיר הצעה שהציטוט שלה אינו נמצא בטקסט, תאריך שעבר, קטגוריה שאינה קיימת וכפילות בתוך הרשימה. משימה פתוחה עם שם דומה מסומנת ככפולה לפי כללים קבועים, ואינה מסומנת לשמירה. שמות המשימות הקיימות אינם נשלחים ל-AI.
 - **תקרה: 5 דולר בחודש לכל המערכת**, נאכפת בשרת. בהגעה לתקרה מוצג הסבר, והניהול הידני ממשיך.

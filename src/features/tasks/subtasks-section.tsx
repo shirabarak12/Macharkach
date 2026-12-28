@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
-import { Pencil, Trash2 } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Pencil, Sparkles, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ErrorNotice, Loading } from '@/components/ui/status';
 import { useToast } from '@/components/ui/toast';
@@ -30,6 +31,10 @@ export function SubtasksSection(props: InputProps & { taskId: string; tz: string
   return (
     <Frame done={list.filter((s) => s.status === 'completed').length} total={list.length}>
       <SavedSubtasks {...props} />
+      <Link to={`/tasks/${props.taskId}/steps`} className="inline-flex items-center gap-s2 min-h-touch w-fit">
+        <Sparkles className="size-5" aria-hidden={true} />
+        הצעה לפירוק מה-AI
+      </Link>
     </Frame>
   );
 }

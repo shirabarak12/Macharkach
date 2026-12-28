@@ -71,6 +71,7 @@ export type Task = {
   subtasks_total?: number;
   subtasks_done?: number;
   recurring?: boolean;
+  postponed_count?: number;
   created_at: string;
   updated_at: string;
   version: number;

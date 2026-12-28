@@ -7,7 +7,6 @@ import { dumpInput, dumpInstructions, dumpOutput } from '../ai/brain-dump';
 import { aiKey } from '../ai/config';
 import type { Db } from '../db';
 import { HttpError } from '../errors';
-import { FailureLimiter } from '../rate-limit';
 import { first, userRunner } from '../run';
 
 const idParams = z.object({ id: z.uuid() });
@@ -86,8 +85,6 @@ export function notesRoutes(app: FastifyInstance, pool: Db) {
   });
 
   // ---- Brain dumps ----
-  const calls = new FailureLimiter(15, 10 * 60_000); // counts every call, not only failures
-
   app.get('/api/ai/status', (req) =>
     run(req, async (tx, uid) => ({
       enabled: (await first(tx, 'select ai_enabled from public.preferences where user_id = $1', [uid])).ai_enabled,
@@ -108,9 +105,6 @@ export function notesRoutes(app: FastifyInstance, pool: Db) {
       );
       return { uid, tz: String(p.timezone), categories: categories.rows, openTasks: open.rows };
     });
-    if (calls.blocked(c.uid)) throw new HttpError(429, 'ai_busy');
-    calls.fail(c.uid);
-
     const now = new Date();
     const { day: today, time } = utcToZoned(now.toISOString(), c.tz);
     const weekday = new Intl.DateTimeFormat('en-US', { timeZone: c.tz, weekday: 'long' }).format(now);

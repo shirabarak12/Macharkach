@@ -13,6 +13,7 @@ import { useToast } from '@/components/ui/toast';
 import { useCategories } from '@/features/categories/api';
 import { useTaskMutations } from '@/features/tasks/api';
 import { useToday } from '@/features/tasks/use-today';
+import { usePostponeGuard } from '@/features/postpone/use-postpone-guard';
 import type { Task } from '@/lib/types';
 import {
   DEFAULT_TASK_MINUTES,
@@ -31,6 +32,7 @@ import {
   type EventForm,
 } from '@shared/calendar';
 import { PAST_DATE_TEXT, TASK_ERROR_TEXT, classifyTaskError, formToFields, taskToForm, type TaskForm } from '@shared/tasks';
+import { isPostponement, lateWarning } from '@shared/postpone';
 import { addDays, utcToZoned } from '@shared/zoned';
 import { useEventMutations } from './api';
 import { dayText, itemPath, whenText, type View } from './view';
@@ -66,6 +68,7 @@ export default function CalendarGrid({ view, day, data, items, clashing, hours, 
   const events = useEventMutations();
   const toast = useToast();
   const navigate = useNavigate();
+  const guard = usePostponeGuard();
   const controller = useCalendarController();
   const waitingRef = useRef<HTMLDivElement>(null);
   const [initial] = useState({ view, day });
@@ -124,6 +127,7 @@ export default function CalendarGrid({ view, day, data, items, clashing, hours, 
     try {
       let undo: () => Promise<unknown>;
       let title: string;
+      let late: string | null = null;
       if (key.startsWith('event:')) {
         const event = data?.events.find((e) => e.id === id);
         if (!event) return revert();
@@ -137,12 +141,15 @@ export default function CalendarGrid({ view, day, data, items, clashing, hours, 
       } else {
         const task = data?.tasks.find((t) => t.id === id) ?? (await tasks.fetchOne(id));
         const before = taskToForm(task, tz);
-        const saved = await saveTask(task, moveTask(before, to.start, resized && to.end ? minutesBetween(to.start, to.end) : undefined), task.version);
+        const after = moveTask(before, to.start, resized && to.end ? minutesBetween(to.start, to.end) : undefined);
+        if (!(await guard.mayPostpone(isPostponement(before.scheduledDate, startDay) ? 1 : 0, id))) return revert();
+        const saved = await saveTask(task, after, task.version);
+        late = lateWarning(after);
         undo = () => saveTask(task, before, saved.version);
         title = task.title;
       }
       const moved: CalendarItem = { key, kind: 'event', title, categoryId: null, done: old?.done ?? false, ...to, end: to.end ?? (to.allDay ? addDays(startDay, 1) : addMinutes(to.start, DEFAULT_TASK_MINUTES)) };
-      const warnings = data ? timeWarnings(moved, calendarItems(data, tz), hours) : [];
+      const warnings = [...(late ? [late] : []), ...(data ? timeWarnings(moved, calendarItems(data, tz), hours) : [])];
       const canUndo = !old || old.start.slice(0, 10) >= today;
       toast.show({
         text: [`${title}: ${dayText(startDay)}, ${whenText(moved)}.`, ...warnings].join(' '),
@@ -227,6 +234,7 @@ export default function CalendarGrid({ view, day, data, items, clashing, hours, 
           }}
         />
       </div>
+      {guard.dialog}
     </>
   );
 }

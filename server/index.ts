@@ -28,6 +28,7 @@ async function cleanUp() {
   try {
     await pool.query('select private.purge_deleted_tasks()');
     await pool.query(`delete from public.notes where deleted_at < now() - interval '30 days'`);
+    await pool.query(`delete from public.ai_proposals where target_day < current_date - 2`);
     await pool.query('delete from private.sessions where expires_at < now()');
     await pool.query('delete from private.idempotency where expires_at < now()');
   } catch (err) {

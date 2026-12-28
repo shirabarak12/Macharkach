@@ -1,7 +1,10 @@
 import type { Db } from '../db';
 import { HttpError } from '../errors';
+import { FailureLimiter } from '../rate-limit';
 import { aiKey, aiModels, costUsd, monthlyBudgetUsd } from './config';
 import { AiError, askGemini, MAX_OUTPUT_TOKENS } from './gemini';
+
+const calls = new FailureLimiter(15, 10 * 60_000); // counts every call, not only failures
 
 type Question = { instructions: string; input: string; schema: object };
 
@@ -9,6 +12,8 @@ type Question = { instructions: string; input: string; schema: object };
 export async function askAi(pool: Db, userId: string, q: Question): Promise<unknown> {
   const key = aiKey();
   if (!key) throw new HttpError(409, 'ai_not_connected');
+  if (calls.blocked(userId)) throw new HttpError(429, 'ai_busy');
+  calls.fail(userId);
   // A Hebrew letter is less than one token, so this is more than the call can really cost.
   const inputLimit = q.instructions.length + q.input.length + JSON.stringify(q.schema).length;
   let outOfBudget = false;

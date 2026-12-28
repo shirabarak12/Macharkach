@@ -155,7 +155,7 @@ test('stage 5 – with AI off nothing is sent, and tasks and notes still work', 
   await page.goto('/tasks/new');
   await main(page).getByLabel('שם המשימה').fill('משימה בלי AI');
   await button(page, 'שמירה').click();
-  await expect(main(page).getByRole('link', { name: 'משימה בלי AI' })).toBeVisible();
+  await expect(main(page).getByRole('link', { name: 'משימה בלי AI', exact: true })).toBeVisible();
 });
 
 test('stage 5 – notes: write, search, edit, delete, restore, and turn into a task', async ({ page, data }) => {
@@ -205,10 +205,14 @@ test('stage 5 – notes: write, search, edit, delete, restore, and turn into a t
 test('stage 5 – the key never reaches the browser', async ({ page, data }) => {
   const user = await data.addUser();
   const bodies: Promise<string>[] = [];
-  page.on('response', (r) => bodies.push(r.text().catch(() => '')));
+  // Only finished answers: the text of one that was cut off by leaving the page never arrives.
+  page.on('requestfinished', (r) => bodies.push(r.response().then((x) => x?.text() ?? '').catch(() => '')));
   await signInHome(page, user);
+  await page.waitForLoadState('networkidle');
   await write(page, TEXT);
   await button(page, 'סידור לרשימה').click();
   await expect(cards(page)).toHaveCount(4);
-  expect((await Promise.all(bodies)).filter((b) => b.includes('fake-key-for-tests-only'))).toEqual([]);
+  const texts = await Promise.all(bodies);
+  expect(texts.some((t) => t.includes('תור לרופא שיניים'))).toBe(true); // the answers were really read
+  expect(texts.filter((t) => t.includes('fake-key-for-tests-only'))).toEqual([]);
 });
