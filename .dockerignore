@@ -1,6 +1,7 @@
 .git
 node_modules
 dist
+.vercel
 local
 .env*
 playwright-report

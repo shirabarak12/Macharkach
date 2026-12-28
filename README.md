@@ -15,6 +15,7 @@
 | [mockups.html](mockups.html) | מוקאפים מגרסה 1.2, כולל רכיבים שירדו |
 | [milestones.md](milestones.md) | אבני הדרך ויומן האישורים |
 | [docs/running.md](docs/running.md) | הפעלה, כיבוי, גיבוי ושחזור |
+| [docs/vercel.md](docs/vercel.md) | הגרסה שבאינטרנט, ב-Vercel |
 
 ## הפעלה
 
@@ -37,6 +38,7 @@ docker compose up -d --build --wait
 | `npm run typecheck`, `npm run lint` | בדיקת קוד |
 | `npm test` | בדיקות יחידה |
 | `npm run test:db` | כל ה-migrations על מסד ריק, ובדיקות הרשאות עם משתמשים שונים |
+| `npm run test:online` | בונה את הגרסה של Vercel ובודקת אותה מול מסד אמיתי |
 | `npm run test:e2e` | Playwright בטלפון ובמחשב, מול השרת והמסד האמיתיים |
 
 כל הבדיקות רצות ב-GitHub Actions על כל PR, כולל הפעלה מלאה ב-Docker, גיבוי ושחזור.

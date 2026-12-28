@@ -6,6 +6,7 @@ import { useAuth } from '@/app/auth-context';
 import { Button } from '@/components/ui/button';
 import { CheckboxField, TextField } from '@/components/ui/field';
 import { ErrorNotice } from '@/components/ui/status';
+import { env } from '@/lib/env';
 import { signInSchema, signUpSchema, type SignInInput, type SignUpInput } from '@shared/contracts';
 import { authErrorMessage } from '@shared/auth-errors';
 import { BrandHeader } from './brand-header';
@@ -20,22 +21,24 @@ export function AuthPage() {
       <div className="w-full max-w-[420px] mx-auto grid gap-s5 py-s6">
         <BrandHeader />
         <h1 className="text-title text-center">{mode === 'signIn' ? 'שמחים לראות אתכם' : 'נעים להכיר!'}</h1>
-        <div role="group" aria-label="בחירת פעולה" className="grid grid-cols-2 gap-s2 bg-panel border border-divider rounded-md p-s1">
-          {(['signIn', 'signUp'] as const).map((m) => (
-            <button
-              key={m}
-              type="button"
-              aria-pressed={mode === m}
-              onClick={() => setMode(m)}
-              className={
-                'min-h-touch rounded-sm font-bold cursor-pointer border-0 ' +
-                (mode === m ? 'bg-lavender text-ink' : 'bg-transparent text-text')
-              }
-            >
-              {m === 'signIn' ? 'התחברות' : 'הרשמה'}
-            </button>
-          ))}
-        </div>
+        {!env.online && (
+          <div role="group" aria-label="בחירת פעולה" className="grid grid-cols-2 gap-s2 bg-panel border border-divider rounded-md p-s1">
+            {(['signIn', 'signUp'] as const).map((m) => (
+              <button
+                key={m}
+                type="button"
+                aria-pressed={mode === m}
+                onClick={() => setMode(m)}
+                className={
+                  'min-h-touch rounded-sm font-bold cursor-pointer border-0 ' +
+                  (mode === m ? 'bg-lavender text-ink' : 'bg-transparent text-text')
+                }
+              >
+                {m === 'signIn' ? 'התחברות' : 'הרשמה'}
+              </button>
+            ))}
+          </div>
+        )}
         {mode === 'signIn' ? <SignInForm /> : <SignUpForm />}
       </div>
     </main>
@@ -61,6 +64,7 @@ function SignInForm() {
         התחברות
       </Button>
       <p className="m-0 text-center text-sm text-secondary">שכחתם את הסיסמה? אפשר לפנות למנהל המערכת.</p>
+      {env.online && <p className="m-0 text-center text-sm text-secondary">חשבון חדש מקבלים ממנהל המערכת.</p>}
     </form>
   );
 }

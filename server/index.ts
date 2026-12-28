@@ -1,5 +1,6 @@
 import { prepareKeyFile } from './ai/config';
 import { buildApp } from './app';
+import { cleanUp } from './clean-up';
 import { createPool } from './db';
 import { migrate } from './migrate';
 import { seedDemo } from './seed';
@@ -24,19 +25,8 @@ const app = await buildApp(pool);
 await app.listen({ port, host: process.env.HOST ?? '127.0.0.1' });
 console.log(`Macharkach is ready: http://localhost:${port}`);
 
-async function cleanUp() {
-  try {
-    await pool.query('select private.purge_deleted_tasks()');
-    await pool.query(`delete from public.notes where deleted_at < now() - interval '30 days'`);
-    await pool.query(`delete from public.ai_proposals where target_day < current_date - 2`);
-    await pool.query('delete from private.sessions where expires_at < now()');
-    await pool.query('delete from private.idempotency where expires_at < now()');
-  } catch (err) {
-    console.error('Daily clean-up failed:', err instanceof Error ? err.message : err);
-  }
-}
-void cleanUp();
-setInterval(() => void cleanUp(), 24 * 60 * 60 * 1000).unref();
+void cleanUp(pool);
+setInterval(() => void cleanUp(pool), 24 * 60 * 60 * 1000).unref();
 
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.on(signal, () => {
