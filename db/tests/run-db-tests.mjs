@@ -1188,6 +1188,19 @@ try {
     await asAnon();
     await expectError('select public.tasks_copy($1, $2)', ['[]', randomUUID()], /permission denied/);
   });
+
+  await test('attempts: allowed up to the limit, per key, until the window ends; users cannot reach them', async () => {
+    await asAdmin();
+    const attempt = async (key) => (await db.query('select private.attempt($1, 3, 60) as ok', [key])).rows[0].ok;
+    assert.deepEqual([await attempt('a'), await attempt('a'), await attempt('a'), await attempt('a')], [true, true, true, false]);
+    assert.equal(await attempt('b'), true);
+    await db.query(`update private.attempts set reset_at = now() - interval '1 second' where key = 'a'`);
+    assert.equal(await attempt('a'), true);
+    await setupUsers();
+    await as(userA);
+    await expectError(`select private.attempt('a', 3, 60)`, [], /permission denied/);
+    await expectError('select * from private.attempts', [], /permission denied/);
+  });
 } catch (err) {
   failures++;
   results.push(`  ✗ setup failed: ${err.message}`);

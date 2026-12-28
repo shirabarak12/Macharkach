@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import type { Db } from './db';
+import { isOnline } from './online';
 
 const COOKIE = 'macharkach_session';
 const DAYS = 30;
@@ -17,9 +18,9 @@ function readToken(req: FastifyRequest): string | null {
   return null;
 }
 
-// No "Secure" flag: the app is served on http://localhost only.
+// "Secure" only online: on this computer the address is http://localhost.
 const setCookie = (reply: FastifyReply, value: string, maxAge: number) =>
-  reply.header('set-cookie', `${COOKIE}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}`);
+  reply.header('set-cookie', `${COOKIE}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${isOnline() ? '; Secure' : ''}`);
 
 /** Only the hash of the token is stored, so a copy of the database cannot be used to sign in. */
 export async function startSession(pool: Db, reply: FastifyReply, userId: string): Promise<void> {

@@ -5,6 +5,7 @@ import { addDays, zonedToUtcIso } from '../shared/zoned';
 import { localDay } from '../shared/dates';
 import { PRIVACY_VERSION, TERMS_VERSION } from '../shared/legal';
 import { asUser, transaction, type Db } from './db';
+import { isOnline } from './online';
 import { generatePassword, hashPassword } from './password';
 
 const TZ = 'Asia/Jerusalem';
@@ -56,8 +57,9 @@ const choosePasswords = (): Passwords => ({
   participants: process.env.DEMO_PASSWORD || generatePassword(),
 });
 
-/** The file stays on this computer: the "local" folder is not saved in Git. */
+/** The file stays on this computer: the "local" folder is not saved in Git. Online the passwords are only in Vercel's settings. */
 function writeAccountsFile(p: Passwords): string {
+  if (isOnline()) return 'Vercel settings';
   const dir = process.env.LOCAL_DIR ?? join(import.meta.dirname, '..', 'local');
   mkdirSync(dir, { recursive: true });
   const file = join(dir, 'demo-accounts.txt');

@@ -1,4 +1,5 @@
 import pg from 'pg';
+import { isOnline } from './online';
 
 // Keep dates as text: a JS Date would shift calendar days and drop microseconds (used by the paging cursor).
 pg.types.setTypeParser(1082, (v) => v);
@@ -9,7 +10,12 @@ export type Db = pg.Pool;
 export type Tx = pg.PoolClient;
 
 export function createPool(connectionString: string): Db {
-  const pool = new pg.Pool({ connectionString, max: 10, options: '-c timezone=UTC' });
+  // Online the connections are shared through a pooler that takes no options; the time zone is set on the database instead.
+  const pool = new pg.Pool(
+    isOnline()
+      ? { connectionString, max: 4, idleTimeoutMillis: 5_000, connectionTimeoutMillis: 15_000 }
+      : { connectionString, max: 10, options: '-c timezone=UTC' },
+  );
   // An idle connection dropped by a database restart must not crash the server; the next query reconnects.
   pool.on('error', (err) => console.error('database connection lost:', err.message));
   return pool;

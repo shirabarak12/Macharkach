@@ -1,4 +1,6 @@
 export const env = {
+  /** True in the version on the internet, false in the one on this computer. */
+  online: __ONLINE__,
   supportEmail: (import.meta.env.VITE_SUPPORT_EMAIL ?? '').trim(),
 };
 

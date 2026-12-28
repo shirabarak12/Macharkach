@@ -4,6 +4,7 @@ import fastifyStatic from '@fastify/static';
 import Fastify, { type FastifyInstance } from 'fastify';
 import type { Db } from './db';
 import { HttpError, toHttp } from './errors';
+import { HTTPS_ONLY, isOnline, SECURITY_HEADERS } from './online';
 import { authRoutes } from './routes/auth';
 import { dataRoutes } from './routes/data';
 import { notesRoutes } from './routes/notes';
@@ -13,26 +14,18 @@ import { postponeRoutes } from './routes/postpone';
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 const dist = join(import.meta.dirname, '..', 'dist');
 
-const SECURITY_HEADERS = {
-  'x-frame-options': 'DENY',
-  'x-content-type-options': 'nosniff',
-  'referrer-policy': 'strict-origin-when-cross-origin',
-  'permissions-policy': 'camera=(), microphone=(), geolocation=()',
-  'content-security-policy':
-    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
-};
-
 export async function buildApp(pool: Db): Promise<FastifyInstance> {
+  const online = isOnline();
   const app = Fastify({ logger: false, bodyLimit: 256 * 1024 });
 
   app.addHook('onRequest', async (req, reply) => {
-    reply.headers(SECURITY_HEADERS);
-    // Only this computer: a foreign site that points its own name at 127.0.0.1 is refused.
-    if (!LOCAL_HOSTS.has(req.hostname)) throw new HttpError(403, 'host_not_allowed');
+    reply.headers(online ? { ...SECURITY_HEADERS, ...HTTPS_ONLY } : SECURITY_HEADERS);
+    // On this computer, only this computer: a foreign site that points its own name at 127.0.0.1 is refused.
+    if (!online && !LOCAL_HOSTS.has(req.hostname)) throw new HttpError(403, 'host_not_allowed');
     if (req.url.startsWith('/api/')) {
       reply.header('cache-control', 'no-store');
       // Changes are accepted only from the app's own pages (CSRF).
-      if (req.method !== 'GET' && req.method !== 'HEAD' && req.headers.origin !== `http://${req.headers.host}`) {
+      if (req.method !== 'GET' && req.method !== 'HEAD' && req.headers.origin !== `${online ? 'https' : 'http'}://${req.headers.host}`) {
         throw new HttpError(403, 'origin_not_allowed');
       }
     }
@@ -55,7 +48,9 @@ export async function buildApp(pool: Db): Promise<FastifyInstance> {
   planningRoutes(app, pool);
   postponeRoutes(app, pool);
 
-  if (existsSync(dist)) {
+  // Online, Vercel itself serves the screens and only /api reaches this server.
+  const screens = !online && existsSync(dist);
+  if (screens) {
     await app.register(fastifyStatic, {
       root: dist,
       setHeaders: (reply, path) => {
@@ -65,7 +60,7 @@ export async function buildApp(pool: Db): Promise<FastifyInstance> {
     });
   }
   app.setNotFoundHandler((req, reply) => {
-    if (req.method !== 'GET' || req.url.startsWith('/api/') || !existsSync(dist)) return reply.status(404).send({ code: 'not_found' });
+    if (req.method !== 'GET' || req.url.startsWith('/api/') || !screens) return reply.status(404).send({ code: 'not_found' });
     return reply.sendFile('index.html'); // client-side routes
   });
   return app;

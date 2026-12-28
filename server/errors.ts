@@ -39,7 +39,7 @@ export function toHttp(err: unknown): { status: number; code: string } {
   if (err instanceof ZodError) return { status: 400, code: 'invalid_input' };
   const { code, statusCode } = err as { code?: unknown; statusCode?: unknown };
   if (typeof code === 'string' && STATUS[code]) return { status: STATUS[code], code };
-  if ((typeof code === 'string' && NOT_READY.has(code)) || (err instanceof Error && /^Connection terminated/.test(err.message)))
+  if ((typeof code === 'string' && NOT_READY.has(code)) || (err instanceof Error && /^Connection terminated|^timeout exceeded when trying to connect/.test(err.message)))
     return { status: 503, code: 'not_ready' };
   if (typeof statusCode === 'number' && statusCode >= 400 && statusCode < 500) return { status: statusCode, code: 'bad_request' };
   return { status: 500, code: 'server_error' };
