@@ -1,6 +1,7 @@
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from './auth-context';
 import { useProfile } from '@/features/profile/api';
+import { pendingInvite } from '@/features/groups/invite';
 import { hasValidConsent } from '@/lib/consent';
 import { ErrorNotice, Loading } from '@/components/ui/status';
 
@@ -17,6 +18,7 @@ export function RequireSession() {
 /** Signed in + current consent + onboarding finished or skipped. */
 export function RequireReady() {
   const profile = useProfile();
+  const { pathname } = useLocation();
   if (profile.isPending) return <Loading label="טוען את הפרופיל…" />;
   if (profile.isError)
     return (
@@ -26,6 +28,8 @@ export function RequireReady() {
     );
   const { profile: p } = profile.data;
   if (!hasValidConsent(p) || !p.onboarding_done) return <Navigate to="/onboarding" replace />;
+  // Came through an invitation and had to sign in first.
+  if (pendingInvite() && pathname !== '/join') return <Navigate to="/join" replace />;
   return <Outlet />;
 }
 

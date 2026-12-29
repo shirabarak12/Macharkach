@@ -1201,6 +1201,203 @@ try {
     await expectError(`select private.attempt('a', 3, 60)`, [], /permission denied/);
     await expectError('select * from private.attempts', [], /permission denied/);
   });
+
+  // ---- Stage 8: groups ----
+  const userC = randomUUID();
+  const hashOf = (n) => String(n).repeat(64).slice(0, 64);
+  const val = async (sql, params) => Object.values((await db.query(sql, params)).rows[0])[0];
+  /** A group of A and B; C is a stranger. */
+  const setupGroup = async () => {
+    await setupUsers();
+    await db.query(`insert into auth.users (id, email, raw_user_meta_data) values ($1, 'c@example.test', '{"full_name":"זר"}')`, [userC]);
+    await as(userA);
+    const group = await val('select public.group_create($1, $2)', ['בית', randomUUID()]);
+    await db.query('select public.invite_create($1, $2)', [group, hashOf(1)]);
+    await as(userB);
+    await db.query('select public.invite_accept($1)', [hashOf(1)]);
+    await as(userA);
+    return { group, list: await val('select id from public.group_lists', []) };
+  };
+  const shared = async (id) => row('select * from public.shared_tasks where id = $1', [id]);
+  const addShared = async (list, title = 'לקנות חלב', more = {}) =>
+    shared(await val('select public.shared_save(null, $1, null, $2)', [JSON.stringify({ list_id: list, title, ...more }), randomUUID()]));
+  const assign = async (id, who) => db.query('select public.shared_assign($1, $2, $3)', [id, who, (await shared(id)).version]);
+  const answer = async (id, yes) => db.query('select public.shared_answer($1, $2, $3)', [id, yes, (await shared(id)).version]);
+  const copies = async () => (await db.query('select * from public.tasks where shared_task_id is not null')).rows;
+
+  await test('groups: a stranger and an administrator see and change nothing, also with the ids', async () => {
+    const { group, list } = await setupGroup();
+    const t = await addShared(list);
+    await asAdmin();
+    await db.query(`update auth.users set role = 'admin' where id = $1`, [userC]);
+    await as(userC);
+    for (const table of ['groups', 'group_members', 'group_lists', 'shared_tasks', 'updates']) {
+      assert.equal((await db.query(`select * from public.${table}`)).rowCount, 0, table);
+    }
+    assert.equal((await db.query('select id from public.group_invites')).rowCount, 0);
+    assert.equal((await db.query('select * from public.group_people()')).rowCount, 0);
+    const fields = JSON.stringify({ list_id: list, title: 'x' });
+    for (const [sql, params] of [
+      ['select public.group_rename($1, $2)', [group, 'x']],
+      ['select public.group_leave($1)', [group]],
+      ['select public.invite_create($1, $2)', [group, hashOf(9)]],
+      ['select public.list_save(null, $1, $2)', [group, 'x']],
+      ['select public.list_delete($1)', [list]],
+      ['select public.shared_save(null, $1, null, $2)', [fields, randomUUID()]],
+      ['select public.shared_save($1, $2, $3, $4)', [t.id, fields, t.version, randomUUID()]],
+      ['select public.shared_assign($1, $2, $3)', [t.id, userC, t.version]],
+      ['select public.shared_answer($1, true, $2)', [t.id, t.version]],
+      ['select public.shared_complete($1, true, $2)', [t.id, t.version]],
+      ['select public.shared_delete($1, $2)', [t.id, t.version]],
+      ['select public.shared_restore($1)', [t.id]],
+    ]) await expectError(sql, params, /not found/);
+    await expectError('insert into public.group_members (group_id, user_id) values ($1, $2)', [group, userC], /permission denied/);
+    await asAnon();
+    await expectError('select * from public.shared_tasks', [], /permission denied/);
+    await expectError('select public.group_create($1, $2)', ['x', randomUUID()], /permission denied/);
+  });
+
+  await test('groups: members see names but no addresses, profiles, private tasks or link secrets', async () => {
+    await setupGroup();
+    await addTask({ title: 'פרטי' });
+    await as(userB);
+    assert.deepEqual((await db.query('select name from public.group_people()')).rows.map((r) => r.name), ['משתמשת א', 'משתמש ב']);
+    assert.equal((await db.query('select * from public.profiles')).rowCount, 1);
+    assert.equal((await db.query('select * from public.tasks')).rowCount, 0);
+    await expectError('select token_hash from public.group_invites', [], /permission denied/);
+  });
+
+  await test('invitation: one use, expires, can be cancelled, and a member does not use it up', async () => {
+    const { group } = await setupGroup();
+    await as(userC);
+    for (const f of ['look', 'accept']) await expectError(`select public.invite_${f}($1)`, [hashOf(1)], /not found/);
+    await as(userA);
+    await db.query('select public.invite_create($1, $2)', [group, hashOf(2)]);
+    await as(userB);
+    assert.equal(await val('select public.invite_accept($1)', [hashOf(2)]), group);
+    await as(userC);
+    assert.deepEqual(await val('select public.invite_look($1)', [hashOf(2)]), { group_id: group, name: 'בית', member: false, members: 2 });
+    await asAdmin();
+    await db.query(`update public.group_invites set expires_at = now() where token_hash = $1`, [hashOf(2)]);
+    await as(userC);
+    await expectError('select public.invite_accept($1)', [hashOf(2)], /not found/);
+    await as(userA);
+    await db.query('select public.invite_create($1, $2)', [group, hashOf(3)]);
+    await db.query('select public.invite_cancel(id) from public.group_invites where used_at is null');
+    await as(userC);
+    await expectError('select public.invite_accept($1)', [hashOf(3)], /not found/);
+  });
+
+  await test('assignment: only the one who was asked answers, and only then it can be planned', async () => {
+    const { list } = await setupGroup();
+    const t = await addShared(list, 'לקנות חלב', { due_date: dayFrom(2) });
+    await assign(t.id, userB);
+    assert.equal((await shared(t.id)).assignment, 'pending');
+    await expectError('select public.shared_answer($1, true, $2)', [t.id, (await shared(t.id)).version], /nothing to answer/);
+    await as(userB);
+    assert.equal((await copies()).length, 0);
+    assert.deepEqual((await db.query('select kind from public.updates')).rows, [{ kind: 'assigned' }]);
+    await answer(t.id, true);
+    const [mine] = await copies();
+    assert.deepEqual([mine.title, mine.owner_id], ['לקנות חלב', userB]);
+    await row('select * from public.task_save($1, $2, $3, $4)', [mine.id, JSON.stringify({ title: 'אחר', description: 'סוד', scheduled_date: dayFrom(1) }), mine.version, randomUUID()]);
+    const [planned] = await copies();
+    assert.deepEqual([planned.title, planned.description], ['לקנות חלב', 'סוד']);
+    await as(userA);
+    assert.equal((await copies()).length, 0);
+    assert.equal(JSON.stringify(await shared(t.id)).includes('סוד'), false);
+    // Someone else now: the first copy is gone and the new one needs a new answer.
+    await assign(t.id, userA);
+    assert.deepEqual([(await shared(t.id)).assignment, (await copies()).length], ['accepted', 1]);
+    await assign(t.id, userB);
+    assert.deepEqual([(await shared(t.id)).assignment, (await copies()).length], ['pending', 0]);
+    await as(userB);
+    assert.equal((await copies()).length, 0);
+    await answer(t.id, false);
+    assert.equal((await shared(t.id)).assignee_id, null);
+    await as(userA);
+    assert.deepEqual((await db.query('select kind, actor_id from public.updates')).rows, [{ kind: 'declined', actor_id: userB }]);
+    await expectError('select public.shared_assign($1, $2, $3)', [t.id, userC, (await shared(t.id)).version], /member not found/);
+  });
+
+  await test('completing: from the group or from the own list, both sides agree and the others are told once', async () => {
+    const { list } = await setupGroup();
+    const t = await addShared(list);
+    await assign(t.id, userA);
+    const [mine] = await copies();
+    await db.query('select public.task_complete($1, true, $2, $3)', [mine.id, mine.version, randomUUID()]);
+    assert.equal((await shared(t.id)).completed_by, userA);
+    assert.equal((await db.query('select 1 from public.updates')).rowCount, 0);
+    await as(userB);
+    assert.deepEqual((await db.query('select kind from public.updates')).rows, [{ kind: 'completed' }]);
+    await db.query('select public.shared_complete($1, false, $2)', [t.id, (await shared(t.id)).version]);
+    assert.equal((await db.query('select 1 from public.updates')).rowCount, 0);
+    await as(userA);
+    assert.equal((await copies())[0].status, 'not_started');
+    await db.query('select public.shared_complete($1, true, $2)', [t.id, (await shared(t.id)).version]);
+    assert.equal((await copies())[0].status, 'completed');
+    assert.equal(await val(`select count(*) from public.task_history where event_type = 'completed'`, []), '2');
+    await expectError('select public.shared_complete($1, false, $2)', [t.id, t.version], /changed elsewhere/);
+  });
+
+  await test('the own copy: deleting gives the task back, restoring takes it again unless the group moved on', async () => {
+    const { list } = await setupGroup();
+    const t = await addShared(list);
+    await assign(t.id, userA);
+    const [mine] = await copies();
+    await db.query('select public.task_delete($1, $2, $3)', [mine.id, mine.version, randomUUID()]);
+    assert.equal((await shared(t.id)).assignee_id, null);
+    await db.query('select public.task_restore($1, $2)', [mine.id, randomUUID()]);
+    assert.equal((await shared(t.id)).assignee_id, userA);
+    // Deleted by the group and restored: the same copy comes back.
+    await as(userB);
+    await db.query('select public.shared_delete($1, $2)', [t.id, (await shared(t.id)).version]);
+    await as(userA);
+    assert.notEqual((await copies())[0].deleted_at, null);
+    await expectError('select public.task_restore($1, $2)', [mine.id, randomUUID()], /the group changed/);
+    await db.query('select public.shared_restore($1)', [t.id]);
+    assert.deepEqual([(await copies())[0].id, (await copies())[0].deleted_at], [mine.id, null]);
+    await expectError('select * from public.recurrence_create($1, $2, $3, $4, $5)', [
+      mine.id, JSON.stringify(rule(dayFrom(0))), JSON.stringify(template()), (await copies())[0].version, randomUUID(),
+    ], /tasks_shared_single/);
+  });
+
+  await test('leaving: access ends, tasks stay without an assignee, old links are dead, the last one closes the group', async () => {
+    const { group, list } = await setupGroup();
+    const t = await addShared(list);
+    await as(userB);
+    await assign(t.id, userB);
+    await db.query('select public.invite_create($1, $2)', [group, hashOf(4)]);
+    await db.query('select public.group_leave($1)', [group]);
+    for (const table of ['groups', 'shared_tasks', 'tasks', 'updates']) assert.equal((await db.query(`select * from public.${table}`)).rowCount, 0, table);
+    for (const n of [1, 4]) await expectError('select public.invite_accept($1)', [hashOf(n)], /not found/);
+    await as(userA);
+    assert.equal((await shared(t.id)).assignee_id, null);
+    await db.query('select public.group_leave($1)', [group]);
+    await asAdmin();
+    assert.equal((await db.query('select 1 from public.groups')).rowCount, 0);
+    assert.equal((await db.query('select 1 from public.shared_tasks')).rowCount, 0);
+  });
+
+  await test('lists: names, moving a task, and only an empty list can be deleted', async () => {
+    const { group, list } = await setupGroup();
+    await expectError('select public.list_delete($1)', [list], /in use/);
+    await db.query('select public.list_save(null, $1, $2)', [group, ' קניות ']);
+    const second = await val(`select id from public.group_lists where name = 'קניות'`, []);
+    const t = await addShared(second);
+    await expectError('select public.list_delete($1)', [second], /in use/);
+    await db.query('select public.shared_delete($1, $2)', [t.id, t.version]);
+    await db.query('select public.list_delete($1)', [second]);
+    await db.query('select public.shared_restore($1)', [t.id]);
+    assert.equal((await shared(t.id)).list_id, list);
+    await as(userC);
+    const other = await val('select public.group_create($1, $2)', ['אחרת', randomUUID()]);
+    const otherList = await val('select id from public.group_lists where group_id = $1', [other]);
+    await as(userA);
+    const now = await shared(t.id);
+    await expectError('select public.shared_save($1, $2, $3, $4)', [t.id, JSON.stringify({ list_id: otherList, title: 'x' }), now.version, randomUUID()], /list not found/);
+    await expectError('select public.shared_save(null, $1, null, $2)', [JSON.stringify({ list_id: list, title: 'x', due_date: dayFrom(-1) }), randomUUID()], /past/);
+  });
 } catch (err) {
   failures++;
   results.push(`  ✗ setup failed: ${err.message}`);

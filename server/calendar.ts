@@ -9,7 +9,8 @@ export const TASK_EXTRAS = `
   (select count(*) from public.tasks s where s.parent_id = t.id and s.deleted_at is null) as subtasks_total,
   (select count(*) from public.tasks s where s.parent_id = t.id and s.deleted_at is null and s.status = 'completed') as subtasks_done,
   (select count(*) from public.task_history h where h.task_id = t.id and h.postponed and h.reversed_at is null) as postponed_count,
-  exists (select 1 from public.recurrence_rules r where r.id = t.recurrence_id and r.stopped_at is null) as recurring`;
+  exists (select 1 from public.recurrence_rules r where r.id = t.recurrence_id and r.stopped_at is null) as recurring,
+  (select jsonb_build_object('id', g.id, 'name', g.name) from public.shared_tasks st join public.groups g on g.id = st.group_id where st.id = t.shared_task_id) as shared_group`;
 
 export async function readTimezone(tx: Tx, uid: string): Promise<string> {
   return String((await first(tx, 'select timezone from public.preferences where user_id = $1', [uid])).timezone);

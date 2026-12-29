@@ -174,13 +174,16 @@ export function taskToForm(t: TaskRow, timeZone: string): TaskForm {
   };
 }
 
+/** "היום" or "20.12". */
+export function dayLabel(day: string, today: string): string {
+  if (day === today) return 'היום';
+  const [, m, d] = day.split('-');
+  return `${Number(d)}.${Number(m)}`;
+}
+
 /** Short Hebrew label for a task's dates in lists, e.g. "היום 09:00" and "עד 20.12". */
 export function taskDateLabel(t: TaskRow, timeZone: string, today: string): string[] {
-  const fmtDay = (day: string) => {
-    if (day === today) return 'היום';
-    const [, m, d] = day.split('-');
-    return `${Number(d)}.${Number(m)}`;
-  };
+  const fmtDay = (day: string) => dayLabel(day, today);
   const labels: string[] = [];
   if (t.scheduled_start) {
     const z = utcToZoned(t.scheduled_start, timeZone);

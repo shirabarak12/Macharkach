@@ -93,7 +93,9 @@ export function useTaskMutations() {
   const qc = useQueryClient();
   const { session } = useAuth();
   const userId = session?.user.id ?? '';
-  const invalidate = () => qc.invalidateQueries({ queryKey: queryKeys.tasks(userId) });
+  // A task that was taken from a group changes there too.
+  const invalidate = () =>
+    Promise.all([queryKeys.tasks(userId), queryKeys.groups(userId)].map((queryKey) => qc.invalidateQueries({ queryKey })));
 
   const save = useMutation({
     mutationFn: (input: { id: string | null; fields: TaskFields; expectedVersion: number | null }) =>

@@ -26,6 +26,10 @@ import { PlanningPage } from '@/features/planning/planning-page';
 import { StepsPage } from '@/features/planning/steps-page';
 import { DuplicateDayPage } from '@/features/calendar/duplicate-page';
 import { PostponePage } from '@/features/postpone/postpone-page';
+import { GroupPage } from '@/features/groups/group-page';
+import { GroupsPage } from '@/features/groups/groups-page';
+import { JoinPage } from '@/features/groups/join-page';
+import { UpdatesPage } from '@/features/updates/updates-page';
 import { CategoriesPage } from '@/features/categories/categories-page';
 
 export const router = createBrowserRouter([
@@ -62,6 +66,10 @@ export const router = createBrowserRouter([
               { path: '/brain-dump/:id', element: <SuggestionsPage /> },
               { path: '/notes', element: <NotesPage /> },
               { path: '/notes/trash', element: <NotesTrashPage /> },
+              { path: '/groups', element: <GroupsPage /> },
+              { path: '/groups/:id', element: <GroupPage /> },
+              { path: '/join', element: <JoinPage /> },
+              { path: '/updates', element: <UpdatesPage /> },
               { path: '/settings', element: <SettingsPage /> },
               { path: '/settings/categories', element: <CategoriesPage /> },
               { path: '/settings/availability', element: <AvailabilityPage /> },
