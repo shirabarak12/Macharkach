@@ -65,3 +65,21 @@ test('stage 11 – every screen: one heading, light and dark, a narrow screen an
   }
   expect([...elsewhere]).toEqual([]);
 });
+
+test('the logo leads to the home screen, and a task that was not saved is not lost on the way', async ({ page, data, isMobile }) => {
+  const user = await data.addUser();
+  await signInHome(page, user);
+  await page.goto('/settings/about');
+  await page.getByRole('main').getByRole('link', { name: /^הלוגו של מחרכך/ }).click();
+  await expect(page).toHaveURL('/');
+  if (isMobile) return; // on a phone the navigation has no logo
+  const logo = page.getByRole('link', { name: 'מחרכך, לעמוד הראשי' });
+  await page.goto('/calendar?view=week');
+  await logo.click();
+  await expect(page).toHaveURL('/');
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('טוב');
+  await page.goto('/tasks/new');
+  await page.getByLabel('שם המשימה').fill('לא נשמר');
+  await logo.click();
+  await expect(page.getByRole('dialog', { name: 'עוד לא שמרתם את המשימה' })).toBeVisible();
+});

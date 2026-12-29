@@ -12,13 +12,15 @@ export function AboutPage() {
     <article className="grid gap-s5 max-w-[560px]">
       <BackToSettings />
       <h1 className="text-title">אודות</h1>
-      <img
-        src="/logo.png"
-        width={220}
-        height={220}
-        className="brand-logo"
-        alt="הלוגו של מחרכך: צורות צבעוניות, השם מחרכך בכתב פיקסלים והסלוגן פחות לדחות. יותר לחיות."
-      />
+      <Link to="/" className="block w-fit mx-auto rounded-md">
+        <img
+          src="/logo.png"
+          width={220}
+          height={220}
+          className="brand-logo"
+          alt="הלוגו של מחרכך: צורות צבעוניות, השם מחרכך בכתב פיקסלים והסלוגן פחות לדחות. יותר לחיות. לחיצה מחזירה לעמוד הראשי."
+        />
+      </Link>
       <p className="text-sub font-bold text-center m-0">פחות לדחות. יותר לחיות.</p>
 
       <section className="grid gap-s3" aria-labelledby="about-purpose">
