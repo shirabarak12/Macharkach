@@ -46,7 +46,8 @@ export type Invite = { group_id: string; name: string; member: boolean; members:
 export type HomeShared = SharedTask & { group_name: string; from: string | null };
 export type Update = {
   id: string;
-  kind: 'assigned' | 'declined' | 'completed';
+  kind: 'assigned' | 'declined' | 'completed' | 'left';
+  /** The task, or the group when someone left it. */
   title: string;
   group_id: string;
   group_name: string;
@@ -60,13 +61,14 @@ export type ShownReminder = Pick<Reminder, 'title' | 'starts_at'> & { id: string
 /** Someone without a name, or who has left the group. */
 export const NO_NAME = 'מישהו מהקבוצה';
 
-/** No assumption about the person's gender: the sentence is about the task. */
+/** No assumption about the person's gender: the sentence is about the task or the group. */
 export function updateText(u: Pick<Update, 'kind' | 'title' | 'actor'>): string {
   const who = u.actor ?? NO_NAME;
-  const task = `״${u.title}״`;
-  if (u.kind === 'assigned') return `${who}: אפשר לקחת את ${task}?`;
-  if (u.kind === 'declined') return `${task} חזרה לרשימה בלי אחראי. התשובה של ${who}: לא הפעם`;
-  return `${task} הושלמה על ידי ${who}`;
+  const what = `״${u.title}״`;
+  if (u.kind === 'left') return `${who} כבר לא בקבוצה ${what}`;
+  if (u.kind === 'assigned') return `${who}: אפשר לקחת את ${what}?`;
+  if (u.kind === 'declined') return `${what} חזרה לרשימה בלי אחראי. התשובה של ${who}: לא הפעם`;
+  return `${what} הושלמה על ידי ${who}`;
 }
 
 export function momentText(iso: string, tz: string, today: string): string {

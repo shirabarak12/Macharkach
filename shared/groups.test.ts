@@ -5,6 +5,7 @@ describe('groups', () => {
   it('writes an update without guessing anyone’s gender, also when the name is missing', () => {
     expect(updateText({ kind: 'assigned', title: 'חלב', actor: 'דנה' })).toBe('דנה: אפשר לקחת את ״חלב״?');
     expect(updateText({ kind: 'completed', title: 'חלב', actor: null })).toBe('״חלב״ הושלמה על ידי מישהו מהקבוצה');
+    expect(updateText({ kind: 'left', title: 'הבית', actor: 'נועם' })).toBe('נועם כבר לא בקבוצה ״הבית״');
     expect(updateText({ kind: 'declined', title: 'חלב', actor: 'נועם' })).toContain('בלי אחראי');
   });
   it('keeps the secret of a link after the #', () => {

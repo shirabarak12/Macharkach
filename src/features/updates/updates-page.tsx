@@ -13,7 +13,7 @@ export function UpdatesPage() {
     <div className="grid gap-s5 max-w-[640px]">
       <header className="grid gap-s1">
         <h1 className="text-title">עדכונים</h1>
-        <p className="m-0 text-secondary">בקשות ומשימות שהושלמו בקבוצות, ותזכורות שהופיעו. מ-30 הימים האחרונים.</p>
+        <p className="m-0 text-secondary">מה שקרה בקבוצות ותזכורות שהופיעו, מ-30 הימים האחרונים.</p>
       </header>
       {list.isPending ? (
         <Loading label="טוען עדכונים…" />

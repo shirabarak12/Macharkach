@@ -1373,6 +1373,8 @@ try {
     for (const n of [1, 4]) await expectError('select public.invite_accept($1)', [hashOf(n)], /not found/);
     await as(userA);
     assert.equal((await shared(t.id)).assignee_id, null);
+    const left = await db.query(`select user_id, actor_id, group_id, shared_task_id from public.updates where kind = 'left'`);
+    assert.deepEqual(left.rows, [{ user_id: userA, actor_id: userB, group_id: group, shared_task_id: null }]);
     await db.query('select public.group_leave($1)', [group]);
     await asAdmin();
     assert.equal((await db.query('select 1 from public.groups')).rowCount, 0);
