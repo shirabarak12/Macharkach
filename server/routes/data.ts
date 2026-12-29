@@ -24,6 +24,7 @@ const preferencesBody = z.strictObject({
   address_form: addressFormSchema.nullable().optional(),
   ai_enabled: z.boolean().optional(),
   proactive_enabled: z.boolean().optional(),
+  reminders_enabled: z.boolean().optional(),
 });
 const categoryBody = z.strictObject({ name: z.string().max(200), color: z.string().max(40) });
 const searchBody = z.strictObject({

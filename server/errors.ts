@@ -19,6 +19,7 @@ const STATUS: Record<string, number> = {
   MK426: 422,
   '42501': 403,
   P0002: 404,
+  '40P01': 409, // two people changed the same shared task at once
   '23505': 409,
   '23514': 400,
   '23502': 400,

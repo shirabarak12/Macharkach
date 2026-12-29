@@ -5,16 +5,19 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import type { Db } from './db';
 import { HttpError, toHttp } from './errors';
 import { HTTPS_ONLY, isOnline, SECURITY_HEADERS } from './online';
+import type { Live } from './live';
 import { authRoutes } from './routes/auth';
 import { dataRoutes } from './routes/data';
+import { groupRoutes } from './routes/groups';
 import { notesRoutes } from './routes/notes';
 import { planningRoutes } from './routes/planning';
 import { postponeRoutes } from './routes/postpone';
+import { progressRoutes } from './routes/progress';
 
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 const dist = join(import.meta.dirname, '..', 'dist');
 
-export async function buildApp(pool: Db): Promise<FastifyInstance> {
+export async function buildApp(pool: Db, live: Live | null = null): Promise<FastifyInstance> {
   const online = isOnline();
   const app = Fastify({ logger: false, bodyLimit: 256 * 1024 });
 
@@ -47,6 +50,8 @@ export async function buildApp(pool: Db): Promise<FastifyInstance> {
   notesRoutes(app, pool);
   planningRoutes(app, pool);
   postponeRoutes(app, pool);
+  progressRoutes(app, pool);
+  groupRoutes(app, pool, live);
 
   // Online, Vercel itself serves the screens and only /api reaches this server.
   const screens = !online && existsSync(dist);

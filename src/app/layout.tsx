@@ -1,20 +1,24 @@
 import { NavLink, Outlet } from 'react-router-dom';
-import { CalendarDays, House, ListChecks, Settings } from 'lucide-react';
+import { CalendarDays, House, ListChecks, Settings, Users } from 'lucide-react';
 import type { ComponentType } from 'react';
 import { cn } from '@/lib/cn';
+import { useUnread } from '@/features/updates/api';
+import { useLive } from '@/features/updates/use-live';
+import { ReminderBanner } from '@/features/reminders/reminder-banner';
 import { OfflineBanner } from '@/pwa/offline-banner';
 
 // Only screens that exist are in the navigation (no dead buttons, PRD 1.4).
-// Shared lists join here in a later milestone.
 type NavItem = { to: string; label: string; icon: ComponentType<{ className?: string; 'aria-hidden'?: boolean }>; end?: boolean };
 const NAV: NavItem[] = [
   { to: '/', label: 'בית', icon: House, end: true },
   { to: '/tasks', label: 'משימות', icon: ListChecks },
   { to: '/calendar', label: 'יומן', icon: CalendarDays },
+  { to: '/groups', label: 'קבוצות', icon: Users },
   { to: '/settings', label: 'הגדרות', icon: Settings },
 ];
 
 function NavItems({ variant }: { variant: 'bottom' | 'side' }) {
+  const unread = useUnread();
   return (
     <ul className={cn('list-none m-0 p-0', variant === 'bottom' ? 'flex justify-around gap-s1' : 'grid gap-s2')}>
       {NAV.map(({ to, label, icon: Icon, end }) => (
@@ -33,13 +37,21 @@ function NavItems({ variant }: { variant: 'bottom' | 'side' }) {
               <>
                 <span
                   className={cn(
-                    'grid place-items-center size-touch rounded-full',
+                    'relative grid place-items-center size-touch rounded-full',
                     isActive && 'bg-lavender text-ink',
                   )}
                 >
                   <Icon className="size-6" aria-hidden={true} />
+                  {to === '/groups' && unread > 0 && (
+                    <span aria-hidden="true" className="absolute top-0 end-0 min-w-5 px-s1 rounded-full inverse text-xs text-center">
+                      {unread}
+                    </span>
+                  )}
                 </span>
-                <span className={cn(isActive && 'font-bold')}>{label}</span>
+                <span className={cn(isActive && 'font-bold')}>
+                  {label}
+                  {to === '/groups' && unread > 0 && <span className="sr-only"> ({unread === 1 ? 'עדכון חדש' : `${unread} עדכונים חדשים`})</span>}
+                </span>
               </>
             )}
           </NavLink>
@@ -50,6 +62,7 @@ function NavItems({ variant }: { variant: 'bottom' | 'side' }) {
 }
 
 export function AppLayout() {
+  useLive();
   return (
     <div className="min-h-dvh md:flex">
       <a
@@ -68,6 +81,7 @@ export function AppLayout() {
       </nav>
       <div className="flex-1 min-w-0 pb-[88px] md:pb-0">
         <OfflineBanner />
+        <ReminderBanner />
         <main id="main" tabIndex={-1} className="max-w-[var(--page)] mx-auto p-s4 md:p-s6 outline-none">
           <Outlet />
         </main>

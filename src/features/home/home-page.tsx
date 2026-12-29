@@ -9,6 +9,7 @@ import { cn } from '@/lib/cn';
 import { localDay } from '@shared/dates';
 import { pickDailyMessage } from '@shared/inspiration';
 import { useSay } from '@/features/profile/use-say';
+import { SharedCard } from '@/features/groups/shared-card';
 import { MoodCard } from '@/features/mood/mood-card';
 import { MorningCard, TopTasks } from '@/features/planning/home-cards';
 import { useInspirationPool } from './api';
@@ -26,7 +27,7 @@ function useNow(intervalMs = 60_000) {
   return now;
 }
 
-/** S03. Shared tasks join in stage 8. */
+/** S03. */
 export function HomePage() {
   const profile = useProfile();
   const pool = useInspirationPool();
@@ -105,6 +106,7 @@ export function HomePage() {
       <TopTasks />
       <Upcoming />
       <TodayTasks />
+      <SharedCard />
       <MoodCard />
     </div>
   );

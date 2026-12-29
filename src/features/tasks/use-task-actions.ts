@@ -3,6 +3,9 @@ import type { Task } from '@/lib/types';
 import { TASK_ERROR_TEXT, classifyTaskError } from '@shared/tasks';
 import { useTaskMutations } from './api';
 
+export const removedText = (task: Task) =>
+  task.shared_task_id && task.status !== 'completed' ? 'המשימה חזרה לקבוצה, בלי אחראי.' : 'המשימה הועברה לסל המחזור.';
+
 /** Complete / delete with immediate Undo, shared by the task list and home. */
 export function useTaskActions() {
   const m = useTaskMutations();
@@ -22,7 +25,7 @@ export function useTaskActions() {
     m.remove.mutate(task, {
       onSuccess: () =>
         toast.show({
-          text: 'המשימה הועברה לסל המחזור.',
+          text: removedText(task),
           actionLabel: 'ביטול',
           onAction: () =>
             m.restore.mutate(task.id, {

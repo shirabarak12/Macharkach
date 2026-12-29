@@ -3,7 +3,7 @@
 // Usage: DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres npm run test:online
 import assert from 'node:assert/strict';
 import { execSync, spawn } from 'node:child_process';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -124,6 +124,26 @@ async function check() {
     assert.ok(!list.includes('סטטיסטיקה'), "another user's task");
     assert.equal((await call('GET', '/api/admin/users')).status, 403);
     ok('a participant sees only their own tasks');
+
+    const dana = cookie;
+    assert.equal((await call('GET', '/api/live')).status, 204, 'no open line on Vercel');
+    const stamp = async () => (await (await call('GET', '/api/live/stamp')).json()).stamp;
+    const before = await stamp();
+    const group = await (await call('POST', '/api/groups', { name: 'בית', operationId: randomUUID() })).json();
+    assert.notEqual(await stamp(), before);
+    const { token } = await (await call('POST', `/api/groups/${group.id}/invites`, {})).json();
+    cookie = (await login('omer@macharkach.local', env.DEMO_PASSWORD)).headers.get('set-cookie').split(';')[0];
+    assert.equal((await call('GET', `/api/groups/${group.id}`)).status, 404, 'not a member yet');
+    assert.equal((await call('POST', '/api/invites/accept', { token })).status, 200);
+    assert.equal((await call('GET', `/api/groups/${group.id}`)).status, 200);
+    const seen = await stamp();
+    cookie = dana;
+    const { lists } = await (await call('GET', `/api/groups/${group.id}`)).json();
+    const saved = await call('POST', '/api/shared/save', { id: null, fields: { listId: lists[0].id, title: 'חלב', description: '', dueDate: '' }, version: null, operationId: randomUUID() });
+    assert.ok(saved.ok, await saved.text());
+    cookie = (await login('omer@macharkach.local', env.DEMO_PASSWORD)).headers.get('set-cookie').split(';')[0];
+    assert.notEqual(await stamp(), seen);
+    ok('groups work without an open line: the other member sees that something changed');
 
     const adminLogin = await login('admin@macharkach.local', env.ADMIN_PASSWORD);
     cookie = adminLogin.headers.get('set-cookie').split(';')[0];

@@ -66,7 +66,7 @@ export function useUpdatePreferences() {
   const { session } = useAuth();
   const key = queryKeys.profile(session?.user.id ?? '');
   return useMutation({
-    mutationFn: (change: Partial<Pick<Preferences, 'theme' | 'address_form' | 'ai_enabled' | 'proactive_enabled'>>) => api('PATCH', '/profile', { preferences: change }),
+    mutationFn: (change: Partial<Pick<Preferences, 'theme' | 'address_form' | 'ai_enabled' | 'proactive_enabled' | 'reminders_enabled'>>) => api('PATCH', '/profile', { preferences: change }),
     onMutate: async (change) => {
       await qc.cancelQueries({ queryKey: key });
       const before = qc.getQueryData<ProfileBundle>(key);

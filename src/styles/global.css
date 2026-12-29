@@ -138,3 +138,7 @@
   margin-inline: auto;
   border-radius: var(--r-md);
 }
+/* Charts: the part that is not completed yet is a light step of the colour of the completed part. */
+.bar-rest {
+  background: color-mix(in srgb, var(--focus) 28%, var(--panel));
+}

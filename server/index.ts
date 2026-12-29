@@ -2,6 +2,7 @@ import { prepareKeyFile } from './ai/config';
 import { buildApp } from './app';
 import { cleanUp } from './clean-up';
 import { createPool } from './db';
+import { startLive } from './live';
 import { migrate } from './migrate';
 import { seedDemo } from './seed';
 
@@ -21,7 +22,8 @@ if (process.env.SEED_DEMO !== 'false') {
   prepareKeyFile();
 }
 
-const app = await buildApp(pool);
+const live = startLive(url, pool);
+const app = await buildApp(pool, live);
 await app.listen({ port, host: process.env.HOST ?? '127.0.0.1' });
 console.log(`Macharkach is ready: http://localhost:${port}`);
 
@@ -30,8 +32,9 @@ setInterval(() => void cleanUp(pool), 24 * 60 * 60 * 1000).unref();
 
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.on(signal, () => {
-    void app
-      .close()
+    void live
+      .stop() // open streams would keep the server from closing
+      .then(() => app.close())
       .then(() => pool.end())
       .then(() => process.exit(0));
   });

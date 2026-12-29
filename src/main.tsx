@@ -9,10 +9,12 @@ import { ThemeSync } from '@/app/theme-sync';
 import { router } from '@/app/router';
 import { UpdatePrompt } from '@/pwa/update-prompt';
 import { ToastProvider } from '@/components/ui/toast';
+import { rememberInvite } from '@/features/groups/invite';
 import { applyRememberedTheme } from '@/lib/theme';
 import '@/styles/global.css';
 
 applyRememberedTheme();
+rememberInvite();
 
 const queryClient = new QueryClient({
   defaultOptions: {

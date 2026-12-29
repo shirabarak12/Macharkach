@@ -1,9 +1,7 @@
-import { useState } from 'react';
-import { CheckboxField } from '@/components/ui/field';
-import { useToast } from '@/components/ui/toast';
 import { DumpHistory } from '@/features/brain-dump/brain-dump-page';
-import { useProfile, useUpdatePreferences } from '@/features/profile/api';
+import { useProfile } from '@/features/profile/api';
 import { BackToSettings } from './back-link';
+import { Toggle } from './toggle';
 
 /** S16 → AI: on or off, and the history of what was written. Everything else in the app works the same without it. */
 export function AiSettingsPage() {
@@ -23,31 +21,5 @@ export function AiSettingsPage() {
       </div>
       <DumpHistory />
     </div>
-  );
-}
-
-function Toggle({ name, label, saved }: { name: 'ai_enabled' | 'proactive_enabled'; label: string; saved: boolean }) {
-  const update = useUpdatePreferences();
-  const toast = useToast();
-  // The box follows the click at once, without waiting for the save.
-  const [on, setOn] = useState(saved);
-  return (
-    <CheckboxField
-      label={label}
-      checked={on}
-      onChange={(e) => {
-        const next = e.target.checked;
-        setOn(next);
-        update.mutate(
-          { [name]: next },
-          {
-            onError: () => {
-              setOn(!next);
-              toast.show({ text: 'לא הצלחנו לשמור את הבחירה. אפשר לנסות שוב.' });
-            },
-          },
-        );
-      }}
-    />
   );
 }

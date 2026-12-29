@@ -1,6 +1,6 @@
 import { useId, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { CalendarArrowUp, ChevronDown, ListChecks, Plus, Repeat, Trash2 } from 'lucide-react';
+import { CalendarArrowUp, ChevronDown, ListChecks, Plus, Repeat, Trash2, Users } from 'lucide-react';
 import type { Category, Task } from '@/lib/types';
 import { cn } from '@/lib/cn';
 import { CategoryBadge } from '@/features/categories/category-badge';
@@ -45,9 +45,15 @@ export function TaskItem({ task, category, tz, today, now, busy, onToggle, onDel
           {task.title}
           {done && <span className="sr-only"> (הושלמה)</span>}
         </Link>
-        {(category || task.urgency === 3 || dates.length > 0 || overdue || task.status === 'in_progress' || task.recurring) && (
+        {(category || task.urgency === 3 || dates.length > 0 || overdue || task.status === 'in_progress' || task.recurring || task.shared_group) && (
           <div className="flex flex-wrap items-center gap-s2 text-xs text-secondary">
             {category && <CategoryBadge category={category} />}
+            {task.shared_group && (
+              <span className="inline-flex items-center gap-s1">
+                <Users className="size-4" aria-hidden={true} />
+                {task.shared_group.name}
+              </span>
+            )}
             {task.status === 'in_progress' && <span className="rounded-full bg-blue text-ink px-s2">בתהליך</span>}
             {task.urgency === 3 && <span className="font-bold text-text">דחיפות גבוהה</span>}
             {dates.map((d) => (

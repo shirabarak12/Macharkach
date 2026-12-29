@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CalendarArrowUp } from 'lucide-react';
+import { CalendarArrowUp, ChartNoAxesColumn } from 'lucide-react';
 import { Button, buttonClasses } from '@/components/ui/button';
 import { ErrorNotice, Loading } from '@/components/ui/status';
 import { useToast } from '@/components/ui/toast';
@@ -130,6 +130,10 @@ export function TodayTasks() {
           {progressText(done, tasks.length)}
         </p>
       )}
+      <Link to="/progress" className={cn(buttonClasses('outline'), 'w-fit')}>
+        <ChartNoAxesColumn className="size-5" aria-hidden={true} />
+        ההתקדמות שלי
+      </Link>
       {unsaved.dialog}
     </section>
   );

@@ -38,8 +38,15 @@ const newTimes = ({ tasks, days }) => ({ items: tasks.map((t) => ({ ref: t.ref, 
 
 const steps = ({ existing }) => ({ steps: ['לפתוח מסמך חדש', 'לכתוב ראשי פרקים', 'לכתוב טיוטה', ...existing], minutes: 90 });
 
+/** One true fact, one with a number that does not exist and one that diagnoses. The server must keep only the first. */
+const weekly = ({ planned, completed }) => ({
+  facts: [`הושלמו ${completed} מתוך ${planned} משימות, יפה מאוד.`, 'הושלמו 987 משימות.', 'נראה שיש כאן חרדה.'],
+  suggestions: ['אפשר להשאיר ערב אחד פנוי.'],
+});
+
 /** Which question is it, and what is its text. */
 function route(input) {
+  if (input.week) return [JSON.stringify(input), weekly];
   if (input.days) return [JSON.stringify(input.tasks), newTimes];
   if (input.tasks) return [JSON.stringify(input.tasks), planDay];
   if (input.task) return [input.task, steps];

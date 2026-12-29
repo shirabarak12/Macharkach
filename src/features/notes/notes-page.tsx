@@ -230,12 +230,10 @@ function NoteToTask({ note, onClose }: { note: Note; onClose: () => void }) {
     setErrors(found);
     setFailure(null);
     if (Object.keys(found).length) return;
-    toTask.mutate(
-      { note, fields: formToFields(form, tz) },
-      {
-        onSuccess: () => toast.show({ text: 'הפתק הפך למשימה.' }),
-        onError: (err) => setFailure(ERROR_TEXT[classifyTaskError(err)]),
-      },
+    // A promise and not callbacks: the note may leave the list, with this form, before the message is shown.
+    toTask.mutateAsync({ note, fields: formToFields(form, tz) }).then(
+      () => toast.show({ text: 'הפתק הפך למשימה.' }),
+      (err: unknown) => setFailure(ERROR_TEXT[classifyTaskError(err)]),
     );
   };
   return (

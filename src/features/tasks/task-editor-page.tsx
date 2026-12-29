@@ -51,6 +51,7 @@ import { useRecurrence, useTask, useTaskMutations } from './api';
 import { RecurrenceSection } from './recurrence-section';
 import { DraftSubtasks, SubtasksSection, newSubtask } from './subtasks-section';
 import { useToday } from './use-today';
+import { removedText } from './use-task-actions';
 import { useUnsaved } from './use-unsaved';
 
 const DETAIL_FIELDS = ['description', 'dueDate', 'dueTime', 'durationMinutes', 'urgency', 'status'] as const;
@@ -115,6 +116,7 @@ function TaskEditor({ task, series }: { task: Task | null; series: RecurrenceInf
   const [base, setBase] = useState({ task, series });
   const active = base.series?.active ? base.series : null;
   const isSubtask = Boolean(task?.parent_id);
+  const group = task?.shared_group ?? null;
 
   const initial = base.task ? taskToForm(base.task, tz) : emptyTaskForm;
   const form = useForm<TaskForm>({ resolver: zodResolver(taskFormSchema), defaultValues: initial });
@@ -273,7 +275,7 @@ function TaskEditor({ task, series }: { task: Task | null; series: RecurrenceInf
       } else {
         await m.remove.mutateAsync(base.task);
         toast.show({
-          text: 'המשימה הועברה לסל המחזור.',
+          text: removedText(base.task),
           actionLabel: 'ביטול',
           onAction: () => m.restore.mutate(id, { onSuccess: () => toast.show({ text: 'המשימה הוחזרה.' }) }),
         });
@@ -290,8 +292,13 @@ function TaskEditor({ task, series }: { task: Task | null; series: RecurrenceInf
       <BackToTasks />
       <h1 className="text-title">{task ? 'פרטי משימה' : 'משימה חדשה'}</h1>
       {task && <StepsHint task={task} />}
+      {group && (
+        <InfoNotice>
+          המשימה מהקבוצה <Link to={`/groups/${group.id}`}>{group.name}</Link>. את השם ואת המועד האחרון משנים שם. כל השאר נשאר רק כאן.
+        </InfoNotice>
+      )}
       <form noValidate onSubmit={(e) => void onSubmit(e)} className="grid gap-s4">
-        <TextField label="שם המשימה" required maxLength={200} error={errors.title?.message} {...form.register('title')} />
+        <TextField label="שם המשימה" required readOnly={group !== null} maxLength={200} error={errors.title?.message} {...form.register('title')} />
         <fieldset className="border-0 p-0 m-0 min-w-0">
           <legend className="sr-only">מתי</legend>
           <div className="grid grid-cols-2 gap-s3">
@@ -341,8 +348,8 @@ function TaskEditor({ task, series }: { task: Task | null; series: RecurrenceInf
           <fieldset className="grid gap-s3 border border-divider rounded-lg p-s4 m-0 min-w-0">
             <legend className="font-bold px-s1">חייב להסתיים עד</legend>
             <div className="grid grid-cols-2 gap-s3">
-              <TextField label="תאריך" type="date" min={today} error={errors.dueDate?.message} {...form.register('dueDate')} />
-              <TextField label="שעה" type="time" error={errors.dueTime?.message} {...form.register('dueTime')} />
+              <TextField label="תאריך" type="date" readOnly={group !== null} min={today} error={errors.dueDate?.message} {...form.register('dueDate')} />
+              <TextField label="שעה" type="time" readOnly={group !== null} error={errors.dueTime?.message} {...form.register('dueTime')} />
             </div>
             <p className="m-0 text-sm text-secondary">שינוי של ״מתי״ לא משנה את המועד הזה.</p>
           </fieldset>
@@ -396,7 +403,7 @@ function TaskEditor({ task, series }: { task: Task | null; series: RecurrenceInf
               ) : (
                 <DraftSubtasks titles={subtasks} onTitles={setSubtasks} text={subtaskText} onText={setSubtaskText} />
               )}
-              <RecurrenceSection value={recurrence} onChange={changeRecurrence} start={start} monthDay={monthDay} errors={repeatErrors} />
+              {!group && <RecurrenceSection value={recurrence} onChange={changeRecurrence} start={start} monthDay={monthDay} errors={repeatErrors} />}
             </>
           )}
         </div>

@@ -78,7 +78,7 @@ test.describe('M1 – sign in, onboarding, home, about, sign out', () => {
     await signIn(page, user);
     await expect(page.getByRole('heading', { level: 1 })).toContainText('דנה');
     const navLinks = nav(page).getByRole('link');
-    await expect(navLinks).toHaveText([/בית/, /משימות/, /יומן/, /הגדרות/]);
+    await expect(navLinks).toHaveText([/בית/, /משימות/, /יומן/, /קבוצות/, /הגדרות/]);
     // Only working actions: quick add (M2) and the report of the day (stage 6). Nothing for later milestones.
     await expect(page.getByRole('main').getByRole('button')).toHaveText(['הוספה', 'שמירת הדיווח', 'דילוג']);
   });
