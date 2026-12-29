@@ -9,6 +9,7 @@ import { ErrorNotice } from '@/components/ui/status';
 import { env } from '@/lib/env';
 import { signInSchema, signUpSchema, type SignInInput, type SignUpInput } from '@shared/contracts';
 import { authErrorMessage } from '@shared/auth-errors';
+import { GoogleSignIn } from '@/features/google/sign-in-button';
 import { BrandHeader } from './brand-header';
 import { AiPrivacyNote } from './ai-privacy-note';
 
@@ -63,6 +64,7 @@ function SignInForm() {
       <Button type="submit" variant="primary" full loading={isSubmitting}>
         התחברות
       </Button>
+      <GoogleSignIn />
       <p className="m-0 text-center text-sm text-secondary">שכחתם את הסיסמה? אפשר לפנות למנהל המערכת.</p>
       {env.online && <p className="m-0 text-center text-sm text-secondary">חשבון חדש מקבלים ממנהל המערכת.</p>}
     </form>

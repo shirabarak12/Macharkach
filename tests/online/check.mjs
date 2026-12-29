@@ -57,7 +57,7 @@ async function check() {
   if (shared) await admin.query(`grant authenticated, anon to ${name} with admin option, set false, inherit false`);
   await admin.query(`create database ${name} owner ${name}`);
 
-  const env = { ...process.env, VERCEL: '1', VERCEL_ENV: 'production', DATABASE_URL: url.toString(), DATABASE_URL_UNPOOLED: '', ADMIN_PASSWORD: 'admin-password-1', DEMO_PASSWORD: 'demo-password-1', GEMINI_API_KEY: '' };
+  const env = { ...process.env, VERCEL: '1', VERCEL_ENV: 'production', DATABASE_URL: url.toString(), DATABASE_URL_UNPOOLED: '', GOOGLE_CLIENT_ID: 'x.apps.googleusercontent.com', GOOGLE_CLIENT_SECRET: 'GOCSPX-test', ADMIN_PASSWORD: 'admin-password-1', DEMO_PASSWORD: 'demo-password-1', GEMINI_API_KEY: '' };
   execSync('npm run build', { env, stdio: 'pipe' }); // the screens are the same every time
   const buildOutput = (extra = {}) => execSync('node --import tsx scripts/build-vercel.ts', { env: { ...env, ...extra }, encoding: 'utf8', stdio: 'pipe' });
   const PORT = 4180;
@@ -144,6 +144,15 @@ async function check() {
     cookie = (await login('omer@macharkach.local', env.DEMO_PASSWORD)).headers.get('set-cookie').split(';')[0];
     assert.notEqual(await stamp(), seen);
     ok('groups work without an open line: the other member sees that something changed');
+
+    const leaving = await call('POST', '/api/google/connect', {});
+    const consent = new URL((await leaving.json()).url);
+    assert.equal(consent.host, 'accounts.google.com');
+    assert.equal(consent.searchParams.get('redirect_uri'), `https://localhost:${PORT}/api/google/callback`);
+    assert.match(leaving.headers.get('set-cookie'), /^macharkach_google=.*; Path=\/api\/google; HttpOnly; SameSite=Lax; Max-Age=600; Secure$/);
+    const denied = await fetch(`${base}/api/google/callback?error=access_denied&state=${consent.searchParams.get('state')}`, { redirect: 'manual', headers: { cookie: `${cookie}; ${leaving.headers.get('set-cookie').split(';')[0]}`, connection: 'close' } });
+    assert.equal(denied.headers.get('location'), '/settings/google?result=cancelled');
+    ok('the way to Google and back uses the address of the site');
 
     const adminLogin = await login('admin@macharkach.local', env.ADMIN_PASSWORD);
     cookie = adminLogin.headers.get('set-cookie').split(';')[0];

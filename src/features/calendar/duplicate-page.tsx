@@ -62,7 +62,7 @@ function Preview({ source, target }: { source: string; target: string }) {
   if (!tasks.length) return <InfoNotice>אין משימות ביום הזה.</InfoNotice>;
 
   const there = calendarItems(to.data, tz);
-  const names = there.filter((i) => i.kind !== 'event').map((i) => i.title);
+  const names = there.filter((i) => i.kind === 'task' || i.kind === 'planned').map((i) => i.title);
   const copyItem = (t: Task) => {
     const item = taskItem({ ...t, ...copyOf(t, target, keepHours, [], tz) }, tz);
     return item ? { ...item, key: `copy:${t.id}`, done: false } : null;

@@ -119,3 +119,20 @@ it('the event form explains what is wrong', () => {
   expect(errors({ endDate: '2027-01-04' })).toEqual(['endDate']);
   expect(errors({ allDay: true, endTime: '08:00' })).toEqual([]);
 });
+
+describe('events from Google', () => {
+  const google = (more: object) => ({ id: 'g', title: 'Google', start_date: null, end_date: null, starts_at: '2027-01-05T07:00:00Z', ends_at: '2027-01-05T08:00:00Z', free: false, ...more });
+  const items = (more: object) => calendarItems({ events: [], tasks: [], planned: [], google: [google(more)] }, TZ);
+  const mine = item('mine', '2027-01-05T09:30', '2027-01-05T10:30');
+
+  it('take their hour, unless Google says the time is free', () => {
+    expect(items({})[0]).toMatchObject({ key: 'google:g', kind: 'google', start: '2027-01-05T09:00', end: '2027-01-05T10:00' });
+    expect(conflicts([...items({}), mine])).toHaveLength(1);
+    expect(conflicts([...items({ free: true }), mine])).toHaveLength(0);
+  });
+  it('come next like any other event, whole days too, and are not marked as ones that took place', () => {
+    const day = { starts_at: null, ends_at: null, start_date: '2027-01-05', end_date: '2027-01-05' };
+    expect(upcoming(items(day), '2027-01-05T08:00', 5)).toHaveLength(1);
+    expect(pastToday(items({}), '2027-01-05T20:00')).toEqual([]);
+  });
+});

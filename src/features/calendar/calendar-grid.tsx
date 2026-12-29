@@ -100,8 +100,8 @@ export default function CalendarGrid({ view, day, data, items, clashing, hours, 
         allDay: i.allDay,
         color: `var(--cat-${category?.color ?? 'general'})`,
         className: `cal-item cal-${i.kind}${i.done ? ' cal-done' : ''}${!i.allDay && minutesBetween(i.start, i.end) <= 30 ? ' cal-short' : ''}`,
-        editable: i.kind !== 'planned',
-        durationEditable: i.kind === 'event' || !i.allDay,
+        editable: i.kind === 'event' || i.kind === 'task',
+        durationEditable: i.kind === 'event' || (i.kind === 'task' && !i.allDay),
         interactive: true,
         extendedProps: { item: i, category: category?.name, clash: clashes.has(i.key) },
       };
@@ -222,8 +222,10 @@ export default function CalendarGrid({ view, day, data, items, clashing, hours, 
             navigate(`/calendar/new?day=${at.slice(0, 10)}${info.allDay ? '' : `&time=${at.slice(11, 16)}`}${info.allDay && view !== 'month' ? '&allDay=1' : ''}`, { state: { from } });
           }}
           eventClick={(info) => {
-            const path = itemPath(info.event.extendedProps.item as CalendarItem);
+            const item = info.event.extendedProps.item as CalendarItem;
+            const path = itemPath(item);
             if (path) navigate(path, { state: { from } });
+            else if (item.kind === 'google') toast.show({ text: `${item.title}: ${dayText(item.start.slice(0, 10))}, ${whenText(item)}. האירוע מ-Google, ומשנים אותו רק שם.` });
             else toast.show({ text: 'זו פעם עתידית של משימה חוזרת. אפשר יהיה לשנות אותה כשהיא תתקרב.' });
           }}
           eventDrop={(info) => placed(info.event, false, info.revert)}
@@ -251,12 +253,13 @@ function WeekDay({ date }: { date: Date }) {
 /** Title and hour, with words for what the colours and signs mean. */
 function ItemContent({ info, timeText }: { info: EventApi; timeText: string }) {
   const { item, category, clash } = info.extendedProps as { item?: CalendarItem; category?: string; clash?: boolean };
-  const kind = item?.kind === 'event' ? 'אירוע' : item?.kind === 'planned' ? 'פעם עתידית של משימה חוזרת' : 'משימה';
+  const kind = item?.kind === 'event' ? 'אירוע' : item?.kind === 'google' ? 'אירוע מ-Google, לקריאה בלבד' : item?.kind === 'planned' ? 'פעם עתידית של משימה חוזרת' : 'משימה';
   return (
     <span className="cal-text">
       {timeText && <span className="cal-time">{timeText.replace(/\b\d:/g, '0$&')} </span>}
       {item?.done && <span aria-hidden="true">✓ </span>}
       {clash && <span aria-hidden="true">⚠ </span>}
+      {item?.kind === 'google' && <span className="cal-google-mark" aria-hidden="true">Google </span>}
       <span className="cal-title">{info.title}</span>
       {item && (
         <span className="sr-only">

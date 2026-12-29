@@ -32,6 +32,7 @@ import { JoinPage } from '@/features/groups/join-page';
 import { ProgressPage } from '@/features/progress/progress-page';
 import { RemindersPage } from '@/features/settings/reminders-page';
 import { UpdatesPage } from '@/features/updates/updates-page';
+import { GooglePage } from '@/features/google/google-page';
 import { CategoriesPage } from '@/features/categories/categories-page';
 
 export const router = createBrowserRouter([
@@ -77,6 +78,7 @@ export const router = createBrowserRouter([
               { path: '/settings/categories', element: <CategoriesPage /> },
               { path: '/settings/availability', element: <AvailabilityPage /> },
               { path: '/settings/reminders', element: <RemindersPage /> },
+              { path: '/settings/google', element: <GooglePage /> },
               { path: '/settings/ai', element: <AiSettingsPage /> },
               { path: '/settings/display', element: <DisplaySettingsPage /> },
               { path: '/settings/profile', element: <ProfileSettingsPage /> },

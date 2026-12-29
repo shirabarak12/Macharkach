@@ -8,6 +8,7 @@ import { HTTPS_ONLY, isOnline, SECURITY_HEADERS } from './online';
 import type { Live } from './live';
 import { authRoutes } from './routes/auth';
 import { dataRoutes } from './routes/data';
+import { googleRoutes } from './routes/google';
 import { groupRoutes } from './routes/groups';
 import { notesRoutes } from './routes/notes';
 import { planningRoutes } from './routes/planning';
@@ -51,6 +52,7 @@ export async function buildApp(pool: Db, live: Live | null = null): Promise<Fast
   planningRoutes(app, pool);
   postponeRoutes(app, pool);
   progressRoutes(app, pool);
+  googleRoutes(app, pool);
   groupRoutes(app, pool, live);
 
   // Online, Vercel itself serves the screens and only /api reaches this server.

@@ -6,6 +6,7 @@ import { ErrorNotice, InfoNotice, Loading } from '@/components/ui/status';
 import { useTaskList } from '@/features/tasks/api';
 import { useToday } from '@/features/tasks/use-today';
 import { useSay } from '@/features/profile/use-say';
+import { GoogleState } from '@/features/google/google-state';
 import { calendarItems, conflicts, type CalendarItem } from '@shared/calendar';
 import { isValidDay } from '@shared/zoned';
 import { useAvailability, useCalendar } from './api';
@@ -79,6 +80,8 @@ export function CalendarPage() {
           <Link to="/settings/availability" className="underline">בחירת שעות והפסקות</Link>
         </InfoNotice>
       )}
+
+      <GoogleState />
 
       {calendar.isError ? (
         <ErrorNotice onRetry={() => void calendar.refetch()}>לא הצלחנו לטעון את היומן.</ErrorNotice>

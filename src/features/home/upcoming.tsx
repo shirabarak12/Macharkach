@@ -3,9 +3,11 @@ import { ErrorNotice, Loading } from '@/components/ui/status';
 import { useToast } from '@/components/ui/toast';
 import { useCalendar, useEventMutations } from '@/features/calendar/api';
 import { dayText, itemPath, whenText } from '@/features/calendar/view';
+import { GoogleMark } from '@/features/calendar/google-mark';
 import { colorClass } from '@/features/categories/category-badge';
 import { useCategories } from '@/features/categories/api';
 import { useToday } from '@/features/tasks/use-today';
+import { GoogleState } from '@/features/google/google-state';
 import { cn } from '@/lib/cn';
 import { calendarItems, eventFormToFields, eventToForm, pastToday, shownDay, upcoming, type CalendarItem } from '@shared/calendar';
 import { TASK_ERROR_TEXT, classifyTaskError } from '@shared/tasks';
@@ -51,6 +53,7 @@ export function Upcoming() {
           ליומן
         </Link>
       </div>
+      <GoogleState onlyProblems />
       {calendar.isPending ? (
         <Loading label="טוען את הלו״ז…" />
       ) : calendar.isError ? (
@@ -96,6 +99,7 @@ function Row({ item, today, busy, onMark }: RowProps) {
       ) : (
         <span className="flex-1 min-w-0 break-words">{item.title}</span>
       )}
+      {item.kind === 'google' && <GoogleMark />}
       {item.kind === 'event' && (
         <label className="inline-flex items-center gap-s2 min-h-touch shrink-0 text-sm">
           <input type="checkbox" checked={item.done} disabled={busy} onChange={(e) => onMark(e.target.checked)} aria-label={`קרה: ${item.title}`} />

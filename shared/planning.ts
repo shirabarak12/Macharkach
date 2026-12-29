@@ -68,7 +68,7 @@ type Slot = { from: number; to: number };
 /** The part of an item that is on the day, in minutes since midnight. Whole-day events do not take up hours. */
 function busyOn(day: string, items: CalendarItem[]): Array<Slot & { title: string }> {
   return items.flatMap((i) => {
-    if (i.allDay || i.done || i.end <= `${day}T00:00` || i.start >= `${addDays(day, 1)}T00:00`) return [];
+    if (i.allDay || i.done || i.free || i.end <= `${day}T00:00` || i.start >= `${addDays(day, 1)}T00:00`) return [];
     return [{
       title: i.title,
       from: i.start < `${day}T00:00` ? 0 : toMinutes(i.start.slice(11)),

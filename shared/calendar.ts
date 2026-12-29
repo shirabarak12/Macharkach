@@ -32,15 +32,22 @@ export type PlannedRow = {
   title: string;
   category_id: string | null;
 };
-export type CalendarData<T extends TaskRow = TaskRow> = { events: EventRow[]; tasks: T[]; planned: PlannedRow[] };
+/** An event from Google Calendar: shown and counted, never changed. */
+export type GoogleEventRow = Pick<EventRow, 'id' | 'title' | 'start_date' | 'end_date' | 'starts_at' | 'ends_at'> & {
+  /** Marked in Google as time that is not taken. */
+  free: boolean;
+};
+export type CalendarData<T extends TaskRow = TaskRow> = { events: EventRow[]; tasks: T[]; planned: PlannedRow[]; google?: GoogleEventRow[] };
 
 /** start and end: "2027-01-05" for whole days (the end is the day after), "2027-01-05T09:00" for hours. */
 export type CalendarItem = {
   key: string;
-  kind: 'event' | 'task' | 'planned';
+  kind: 'event' | 'task' | 'planned' | 'google';
   title: string;
   categoryId: string | null;
   done: boolean;
+  /** Shown, but the time stays free. */
+  free?: boolean;
   allDay: boolean;
   start: string;
   end: string;
@@ -58,14 +65,20 @@ export function addMinutes(at: string, minutes: number): string {
 export const minutesBetween = (from: string, to: string) => (Date.parse(`${to}:00Z`) - Date.parse(`${from}:00Z`)) / 60_000;
 const later = (start: string, end: string) => (end > start ? end : addMinutes(start, DEFAULT_TASK_MINUTES));
 
-export function eventItem(e: EventRow, tz: string): CalendarItem {
-  const base = { key: `event:${e.id}`, kind: 'event' as const, title: e.title, categoryId: e.category_id, done: e.completed_at !== null };
+type Times = Pick<EventRow, 'start_date' | 'end_date' | 'starts_at' | 'ends_at'>;
+function eventTimes(e: Times, tz: string): Pick<CalendarItem, 'allDay' | 'start' | 'end'> {
   if (e.starts_at && e.ends_at) {
     const start = wall(e.starts_at, tz);
-    return { ...base, allDay: false, start, end: later(start, wall(e.ends_at, tz)) };
+    return { allDay: false, start, end: later(start, wall(e.ends_at, tz)) };
   }
-  return { ...base, allDay: true, start: e.start_date ?? '', end: addDays(e.end_date ?? '', 1) };
+  return { allDay: true, start: e.start_date ?? '', end: addDays(e.end_date ?? '', 1) };
 }
+export const eventItem = (e: EventRow, tz: string): CalendarItem => ({
+  key: `event:${e.id}`, kind: 'event', title: e.title, categoryId: e.category_id, done: e.completed_at !== null, ...eventTimes(e, tz),
+});
+const googleItem = (e: GoogleEventRow, tz: string): CalendarItem => ({
+  key: `google:${e.id}`, kind: 'google', title: e.title, categoryId: null, done: false, free: e.free, ...eventTimes(e, tz),
+});
 
 export function taskItem(t: TaskRow, tz: string): CalendarItem | null {
   const base = { key: `task:${t.id}`, kind: 'task' as const, title: t.title, categoryId: t.category_id, done: t.status === 'completed' };
@@ -84,7 +97,12 @@ function plannedItem(p: PlannedRow): CalendarItem {
 }
 
 export function calendarItems(data: CalendarData, tz: string): CalendarItem[] {
-  return [...data.events.map((e) => eventItem(e, tz)), ...data.tasks.flatMap((t) => taskItem(t, tz) ?? []), ...data.planned.map(plannedItem)];
+  return [
+    ...data.events.map((e) => eventItem(e, tz)),
+    ...(data.google ?? []).map((e) => googleItem(e, tz)),
+    ...data.tasks.flatMap((t) => taskItem(t, tz) ?? []),
+    ...data.planned.map(plannedItem),
+  ];
 }
 
 // ---- Available hours ----
@@ -117,8 +135,8 @@ export function freeWindows(rows: AvailabilityRow[], weekday: number): Array<{ s
 
 // ---- Warnings in words. They never block saving. ----
 export function overlapping(item: CalendarItem, items: CalendarItem[]): CalendarItem[] {
-  if (item.allDay || item.done) return [];
-  return items.filter((x) => x.key !== item.key && !x.allDay && !x.done && x.start < item.end && item.start < x.end);
+  if (item.allDay || item.done || item.free) return [];
+  return items.filter((x) => x.key !== item.key && !x.allDay && !x.done && !x.free && x.start < item.end && item.start < x.end);
 }
 
 export const hours = (i: Pick<CalendarItem, 'start' | 'end'>) => `${i.start.slice(11)}–${i.end.slice(11)}`;
@@ -156,7 +174,7 @@ export const shownDay = (i: CalendarItem, today: string) => (i.start.slice(0, 10
 export function upcoming(items: CalendarItem[], now: string, limit: number): CalendarItem[] {
   const today = now.slice(0, 10);
   return items
-    .filter((i) => !i.done && (i.allDay ? i.kind === 'event' && i.end > today : i.end > now))
+    .filter((i) => !i.done && (i.allDay ? (i.kind === 'event' || i.kind === 'google') && i.end > today : i.end > now))
     .sort((a, b) => shownDay(a, today).localeCompare(shownDay(b, today)) || Number(b.allDay) - Number(a.allDay) || a.start.localeCompare(b.start))
     .slice(0, limit);
 }

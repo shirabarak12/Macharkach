@@ -57,6 +57,13 @@
   border-style: dashed;
   border-color: var(--ink);
 }
+.cal-google {
+  cursor: default;
+  border: 2px solid var(--ink);
+}
+.cal-google-mark {
+  font-size: var(--fs-xs);
+}
 .cal-done .cal-title {
   text-decoration: line-through;
 }

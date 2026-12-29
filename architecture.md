@@ -65,8 +65,9 @@ flowchart LR
     app.ts             # אבטחה, שגיאות וקובצי האפליקציה
     db.ts              # חיבור, טרנזקציה עם זהות המשתמש
     seed.ts            # חשבונות ונתוני הדגמה
-    routes/            # auth, data (פרופיל, משימות, קטגוריות, יומן, ניהול), notes (פתקים, AI ופריקות), planning (תכנון, מצב רוח ופירוק), postpone (דחייה ושכפול יום); בהמשך Google וקבוצות
+    routes/            # auth, data (פרופיל, משימות, קטגוריות, יומן, ניהול), notes (פתקים, AI ופריקות), planning (תכנון, מצב רוח ופירוק), postpone (דחייה ושכפול יום), progress (התקדמות ותזכורת), groups (קבוצות), google (חיבור, חזרה מ-Google, רענון וניתוק)
     ai/                # מפתח, דגמים, תקרה, הוראות ל-AI; gemini.ts הוא הקובץ היחיד שתלוי בספק
+    google/            # client.ts הוא הקובץ היחיד שפונה ל-Google; config.ts פרטים והצפנה; sync.ts הבאת אירועים
   db/
     migrations/
     tests/
@@ -103,7 +104,7 @@ flowchart LR
 
 | טבלה | שדות עיקריים |
 |---|---|
-| auth.users | id, email ייחודי, password_hash, role user/admin, blocked_at. ‏google_sub נוסף בשלב 10 |
+| auth.users | id, email ייחודי, password_hash, role user/admin, blocked_at. ‏google_sub: חשבון Google שמותר להיכנס איתו |
 | private.sessions | token_hash, user_id, expires_at |
 | profiles | display_name, onboarding_done, adult_confirmed_at, terms_version, privacy_version |
 | preferences | timezone, address_form female/male/plural, theme light/dark/system, ai_enabled, proactive_enabled (הצעת הבוקר), reminder_enabled, life_areas, challenge |
@@ -112,9 +113,10 @@ flowchart LR
 | tasks | owner_id או list_id, title, description, category_id, status, urgency, due_date/due_at, scheduled_date, scheduled_start/end, duration_minutes, parent_id, recurrence_id, occurrence_key, occurrence_detached, completed_at, deleted_at |
 | recurrence_rules | frequency, repeat_interval, weekdays, month_day, start_date, until_date, max_count, timezone, template, generated_until, replaced_by, stopped_at |
 | task_history | event_type, old_schedule, new_schedule, local_day, operation_id, postponed (נספר כדחייה), reversed_at |
-| calendar_events | user_id, title, description, category_id, ימים שלמים (start_date, end_date) או שעות (starts_at, ends_at), timezone, completed_at (סומן שקרה), version. source ו-external_id יתווספו בשלב של Google |
-| google_connections | user_id, state, selected_calendars, last_sync_at |
-| private.google_tokens | connection_id, encrypted_refresh_token |
+| calendar_events | user_id, title, description, category_id, ימים שלמים (start_date, end_date) או שעות (starts_at, ends_at), timezone, completed_at (סומן שקרה), version. |
+| google_connections | user_id, id (חדש בכל חיבור), email, state active/expired, failed, tried_at, synced_at |
+| google_events | עותק לקריאה בלבד: title, ימים או שעות, free. נפרד מ-calendar_events, ולכן שום פעולת עריכה אינה מגיעה אליו |
+| private.google_tokens | connection_id, refresh_token מוצפן |
 | notes | body, version, deleted_at |
 | brain_dumps | body, answers, suggestions (הצעות ושאלות), saved (מה שכבר אושר). ללא deleted_at: המחיקה סופית |
 | ai_proposals | origin asked/morning, target_day, payload (מזהי משימות, גרסאות, שעות וסיבות), state. נמחקות אחרי יומיים |
@@ -173,7 +175,7 @@ flowchart LR
 | days | copy |
 | plans | קריאה ליום, יצירה, morning, :id/approve, :id/reject; וגם GET top |
 | calendar | GET calendar?from&to (אירועים, משימות משובצות ופעמים עתידיות של משימות חוזרות), events/:id, events/save, events/:id/delete, GET/PUT availability. גרירת משימה משתמשת ב-tasks/save |
-| google | connect, callback, refresh, disconnect |
+| google | מצב, available, connect, link, login, callback, refresh, disconnect, unlink |
 | notes | search, save, :id/delete, :id/restore, :id/task |
 | ai | status, extract, tasks/:id/steps/ask; בהמשך weekly-summary |
 | brain-dumps | רשימה, קריאה, :id/approve, מחיקה של אחת או של הכול |
@@ -216,10 +218,12 @@ flowchart LR
 ## 11. Google
 
 - **יומן, קריאה בלבד:** מבקשים מ-Google הרשאת קריאה בלבד. השרת מושך אירועים בכניסה ליומן, ברענון ידני ובמרווחים קבועים כשהאפליקציה פתוחה. אין webhook, כי Google אינה יכולה לפנות למחשב מקומי.
-- אסימון החיבור נשמר מוצפן, והמפתח נמצא ב-`.env`. ניתוק מבטל את האסימון ומסיר את אירועי Google מהתצוגה.
+- ההרשאה היא `calendar.events.readonly`. השרת מבקש מ-Google לכל היותר פעם ב-4 דקות לכל משתמש, חוץ מרענון ידני. האירועים הישנים נשארים עד שהגיעו חדשים, וכשל נרשם ומוצג.
+- אסימון החיבור נשמר מוצפן (AES-256-GCM), והמפתח נגזר מה-Client secret, כך שאין סוד שלישי לשמור. החלפת ה-secret מחייבת התחברות מחדש. ניתוק מבטל את האסימון ומסיר את אירועי Google מהתצוגה.
 - אירועים חוזרים, יום שלם ואזורי זמן נקראים כפי ש-Google מחזירה אותם.
-- **כניסה עם Google** משתמשת באותו פרויקט Google, בהרשאת זהות בלבד. היא נפרדת מחיבור היומן.
-- [פתוח] במצב בדיקה (Testing) של Google, הרשאת היומן פגה אחרי 7 ימים. לפני ההצגה מתחברים מחדש.
+- **כניסה עם Google** משתמשת באותו פרויקט Google, בהרשאת זהות בלבד. היא נפרדת מחיבור היומן, ומופעלת רק מתוך חשבון מחובר.
+- הדרך ל-Google וחזרה מוגנת ב-state, nonce ו-PKCE, ששמורים בעוגייה מוצפנת ל-10 דקות. כל הפנייה ל-Google נמצאת בקובץ אחד, `server/google/client.ts`.
+- במצב בדיקה (Testing) של Google, הרשאת היומן פגה אחרי 7 ימים. לפני ההצגה מתחברים מחדש.
 
 ## 12. שיתוף בזמן אמת
 
@@ -230,7 +234,7 @@ flowchart LR
 
 ## 13. אבטחה
 
-- סודות נמצאים רק ב-`.env` ובתיקייה `local`, שאינם נכנסים ל-Git. מפתח ה-AI נמצא ב-`local/ai-key.txt` ונשאר בשרת. `.env.example` מכיל שמות בלבד.
+- סודות נמצאים רק ב-`.env` ובתיקייה `local`, שאינם נכנסים ל-Git. מפתח ה-AI נמצא ב-`local/ai-key.txt`, פרטי Google ב-`local/google.txt`, ושניהם נשארים בשרת. `.env.example` מכיל שמות בלבד.
 - Content-Security-Policy, ללא הצגת HTML של משתמשים, והגבלת קצב להתחברות ול-AI.
 - יומני השרת אינם כוללים טקסט של משימות, פריקות, סיסמאות או אסימונים.
 - גיבוי: פקודה אחת ששומרת עותק של מסד הנתונים לקובץ, ופקודה שמשחזרת אותו. מגבים לפני כל שלב ולפני ההצגה.
@@ -246,7 +250,7 @@ flowchart LR
 | DATABASE_URL, POSTGRES_PASSWORD | מסד הנתונים. יש ערך מקומי קבוע, כי המסד אינו נגיש מחוץ ל-Docker |
 | DEMO_PASSWORD, ADMIN_PASSWORD | חשבונות ההדגמה, לא חובה |
 | AI_MODELS, AI_MONTHLY_BUDGET_USD | AI, לא חובה. המפתח עצמו בקובץ `local/ai-key.txt` |
-| GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, TOKEN_ENCRYPTION_KEY | Google |
+| GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET | Google, לא חובה. במחשב הם בקובץ `local/google.txt` (docs/google.md) |
 
 הקוד עובר דרך Pull Request ב-GitHub, והבדיקות רצות ב-GitHub Actions.
 

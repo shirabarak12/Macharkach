@@ -10,13 +10,15 @@ export type SessionUser = { id: string; email: string; role: 'user' | 'admin' };
 
 const hash = (token: string) => createHash('sha256').update(token).digest('hex');
 
-function readToken(req: FastifyRequest): string | null {
+export function readCookie(req: FastifyRequest, wanted: string): string | null {
   for (const part of (req.headers.cookie ?? '').split(';')) {
     const [name, value] = part.trim().split('=');
-    if (name === COOKIE && value) return value;
+    if (name === wanted && value) return value;
   }
   return null;
 }
+
+const readToken = (req: FastifyRequest) => readCookie(req, COOKIE);
 
 // "Secure" only online: on this computer the address is http://localhost.
 const setCookie = (reply: FastifyReply, value: string, maxAge: number) =>

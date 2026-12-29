@@ -21,6 +21,7 @@ export const queryKeys = {
   group: (userId: string, id: string) => ['user', userId, 'groups', 'one', id] as const,
   sharedMine: (userId: string) => ['user', userId, 'groups', 'mine'] as const,
   updates: (userId: string) => ['user', userId, 'groups', 'updates'] as const,
+  google: (userId: string) => ['user', userId, 'google'] as const,
   notes: (userId: string) => ['user', userId, 'notes'] as const,
   dumps: (userId: string) => ['user', userId, 'dumps'] as const,
   aiStatus: (userId: string) => ['user', userId, 'ai-status'] as const,

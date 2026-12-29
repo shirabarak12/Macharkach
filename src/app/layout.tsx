@@ -4,6 +4,7 @@ import type { ComponentType } from 'react';
 import { cn } from '@/lib/cn';
 import { useUnread } from '@/features/updates/api';
 import { useLive } from '@/features/updates/use-live';
+import { useGoogleUpdates } from '@/features/google/api';
 import { ReminderBanner } from '@/features/reminders/reminder-banner';
 import { OfflineBanner } from '@/pwa/offline-banner';
 
@@ -63,6 +64,7 @@ function NavItems({ variant }: { variant: 'bottom' | 'side' }) {
 
 export function AppLayout() {
   useLive();
+  useGoogleUpdates();
   return (
     <div className="min-h-dvh md:flex">
       <a
