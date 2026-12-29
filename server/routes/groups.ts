@@ -170,11 +170,11 @@ export function groupRoutes(app: FastifyInstance, pool: Db, live: Live | null) {
 
   // ---- Updates inside the app (PRD FR11) ----
   app.get('/api/updates', (req) =>
-    run(req, async (tx): Promise<Array<Update | ShownReminder>> => {
+    run(req, async (tx, uid): Promise<Array<Update | ShownReminder>> => {
       const names = new Map((await people(tx)).map((p) => [`${p.group_id}:${p.user_id}`, p.name]));
-      const { rows } = await tx.query<Omit<Update, 'actor'> & { actor_id: string | null }>(
-        `select u.id, u.kind, u.created_at, u.read_at, u.actor_id, s.title, s.group_id, g.name as group_name
-         from public.updates u join public.shared_tasks s on s.id = u.shared_task_id join public.groups g on g.id = s.group_id
+      const { rows } = await tx.query<Omit<Update, 'actor' | 'moved'> & { actor_id: string | null; actor_name: string | null; moved: number; moved_to: string | null }>(
+        `select u.id, u.kind, u.created_at, u.read_at, u.actor_id, u.actor_name, u.moved, u.moved_to, coalesce(s.title, g.name) as title, g.id as group_id, g.name as group_name
+         from public.updates u left join public.shared_tasks s on s.id = u.shared_task_id join public.groups g on g.id = coalesce(u.group_id, s.group_id)
          where s.deleted_at is null order by u.created_at desc, u.id limit 50`,
       );
       const reminders = await tx.query<ShownReminder>(
@@ -183,7 +183,11 @@ export function groupRoutes(app: FastifyInstance, pool: Db, live: Live | null) {
          from public.reminders r left join public.tasks t on t.id = r.task_id left join public.calendar_events e on e.id = r.event_id
          where t.deleted_at is null order by r.shown_at desc, r.id limit 50`,
       );
-      const updates = rows.map(({ actor_id, ...r }) => ({ ...r, actor: names.get(`${r.group_id}:${actor_id}`) ?? null }));
+      const updates = rows.map(({ actor_id, actor_name, moved, moved_to, ...r }) => ({
+        ...r,
+        actor: actor_name ?? names.get(`${r.group_id}:${actor_id}`) ?? null,
+        ...(moved > 0 && { moved: { count: moved, toMe: moved_to === uid, name: names.get(`${r.group_id}:${moved_to}`) ?? null } }),
+      }));
       return [...updates, ...reminders.rows].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at)).slice(0, 50);
     }),
   );

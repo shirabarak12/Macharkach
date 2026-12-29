@@ -43,6 +43,7 @@ async function pair(page: Page, browser: Browser, data: TestData) {
 test('stage 8 – invite, assign, accept, plan and complete, with both screens up to date', async ({ page, browser, data }) => {
   const { other, noam } = await pair(page, browser, data);
   await expect(page.getByTestId('people')).toHaveText('דנה (אני), נועם'); // joined, without a reload
+  await toast(page, 'הצטרפות חדשה לקבוצה ״הבית שלנו״: נועם');
   await add(page, 'לקנות חלב');
   await expect(box(other, 'לקנות חלב')).toBeVisible();
   await shot(page, 'stage8-group');
@@ -78,9 +79,9 @@ test('stage 8 – invite, assign, accept, plan and complete, with both screens u
   await toast(page, '״לקנות חלב״ הושלמה על ידי נועם');
   await expect(main(page).getByText('הושלמו (1)')).toBeVisible();
 
-  await nav(page).getByRole('link', { name: /קבוצות.*עדכון חדש/ }).click();
+  await nav(page).getByRole('link', { name: /קבוצות.*2 עדכונים חדשים/ }).click();
   await main(page).getByRole('link', { name: /עדכונים/ }).click();
-  await expect(page.getByTestId('updates').getByRole('listitem')).toHaveText(/חדש.*הושלמה על ידי נועם/);
+  await expect(page.getByTestId('updates').getByRole('listitem')).toHaveText([/חדש.*הושלמה על ידי נועם/, /הצטרפות חדשה.*נועם/]);
   await expect(nav(page).getByRole('link', { name: 'קבוצות', exact: true })).toBeVisible();
   await shot(page, 'stage8-updates');
   await wellBuilt(page);
@@ -116,11 +117,13 @@ test('stage 8 – leaving ends the access, and the old link does not lead back',
   await expect(listItem(page, 'להוציא זבל')).toContainText('אצל נועם');
   const address = other.url();
   await button(other, 'עזיבת הקבוצה').click();
+  await expect(other.getByRole('dialog')).toContainText('יעברו אוטומטית אל דנה');
   await shot(other, 'stage8-leave');
   await other.getByRole('dialog').getByRole('button', { name: 'עזיבת הקבוצה' }).click();
   await expect(main(other).getByText('אין עדיין קבוצות.')).toBeVisible();
-  await expect(listItem(page, 'להוציא זבל')).toContainText('בלי אחראי');
+  await expect(listItem(page, 'להוציא זבל')).toContainText('אצלי');
   await expect(page.getByTestId('people')).toHaveText('דנה (אני)');
+  await toast(page, 'נועם כבר לא בקבוצה');
   await other.goto(address);
   await expect(main(other).getByText('הקבוצה לא נמצאה.')).toBeVisible();
   await other.goto('/');
@@ -128,6 +131,13 @@ test('stage 8 – leaving ends the access, and the old link does not lead back',
   await expect(main(other).getByText('הקישור כבר לא פעיל.')).toBeVisible();
   await wellBuilt(other);
 
+  const group = page.url();
+  await page.goto('/updates');
+  await expect(page.getByTestId('updates')).toContainText('נועם כבר לא בקבוצה ״הבית שלנו״. משימה פתוחה אחת עברה אליך');
+  await shot(page, 'stage8-left');
+  await page.goto('/tasks');
+  await expect(main(page)).toContainText('להוציא זבל');
+  await page.goto(group);
   await button(page, 'עזיבת הקבוצה').click();
   await expect(page.getByRole('dialog')).toContainText('המשימות שלה יימחקו');
   await page.getByRole('dialog').getByRole('button', { name: 'עזיבה וסגירת הקבוצה' }).click();

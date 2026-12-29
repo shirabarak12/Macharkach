@@ -33,6 +33,11 @@ export type SharedTask = {
 };
 export type GroupSummary = { id: string; name: string; members: number; open_tasks: number; waiting: number };
 export type Person = { id: string; name: string | null };
+/** Who gets the open tasks of someone who leaves: the next one by the order of joining, and after the last the first. */
+export function nextInLine(people: Person[], leaving: string): Person | null {
+  const i = people.findIndex((p) => p.id === leaving);
+  return i < 0 || people.length < 2 ? null : (people[(i + 1) % people.length] ?? null);
+}
 export type GroupDetails = {
   id: string;
   name: string;
@@ -46,11 +51,14 @@ export type Invite = { group_id: string; name: string; member: boolean; members:
 export type HomeShared = SharedTask & { group_name: string; from: string | null };
 export type Update = {
   id: string;
-  kind: 'assigned' | 'declined' | 'completed';
+  kind: 'assigned' | 'declined' | 'completed' | 'left' | 'joined';
+  /** The task, or the group when someone joined or left it. */
   title: string;
   group_id: string;
   group_name: string;
   actor: string | null;
+  /** Someone left: how many open tasks passed on, and to whom. */
+  moved?: { count: number; toMe: boolean; name: string | null };
   created_at: string;
   read_at: string | null;
 };
@@ -60,13 +68,19 @@ export type ShownReminder = Pick<Reminder, 'title' | 'starts_at'> & { id: string
 /** Someone without a name, or who has left the group. */
 export const NO_NAME = 'מישהו מהקבוצה';
 
-/** No assumption about the person's gender: the sentence is about the task. */
-export function updateText(u: Pick<Update, 'kind' | 'title' | 'actor'>): string {
+/** No assumption about the person's gender: the sentence is about the task or the group. */
+export function updateText(u: Pick<Update, 'kind' | 'title' | 'actor' | 'moved'>): string {
   const who = u.actor ?? NO_NAME;
-  const task = `״${u.title}״`;
-  if (u.kind === 'assigned') return `${who}: אפשר לקחת את ${task}?`;
-  if (u.kind === 'declined') return `${task} חזרה לרשימה בלי אחראי. התשובה של ${who}: לא הפעם`;
-  return `${task} הושלמה על ידי ${who}`;
+  const what = `״${u.title}״`;
+  if (u.kind === 'joined') return `הצטרפות חדשה לקבוצה ${what}: ${who}`;
+  if (u.kind === 'left') {
+    const { count = 0, toMe = false, name = null } = u.moved ?? {};
+    const tasks = count === 1 ? 'משימה פתוחה אחת עברה' : `${count} משימות פתוחות עברו`;
+    return `${who} כבר לא בקבוצה ${what}${count ? `. ${tasks} ${toMe ? 'אליך' : `אל ${name ?? NO_NAME}`}` : ''}`;
+  }
+  if (u.kind === 'assigned') return `${who}: אפשר לקחת את ${what}?`;
+  if (u.kind === 'declined') return `${what} חזרה לרשימה בלי אחראי. התשובה של ${who}: לא הפעם`;
+  return `${what} הושלמה על ידי ${who}`;
 }
 
 export function momentText(iso: string, tz: string, today: string): string {
