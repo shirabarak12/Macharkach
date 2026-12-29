@@ -73,7 +73,7 @@ function SavedSubtasks({ taskId, tz, ...input }: InputProps & { taskId: string; 
             const done = s.status === 'completed';
             return (
               <Row key={s.id}>
-                <span className="grid place-items-center size-touch shrink-0">
+                <label className="grid place-items-center size-touch shrink-0 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={done}
@@ -81,7 +81,7 @@ function SavedSubtasks({ taskId, tz, ...input }: InputProps & { taskId: string; 
                     onChange={(e) => m.complete.mutate({ task: s, completed: e.target.checked }, { onError })}
                     aria-label={`${done ? 'סימון כלא הושלמה' : 'סימון כהושלמה'}: ${s.title}`}
                   />
-                </span>
+                </label>
                 {editing?.id === s.id ? (
                   <input
                     autoFocus

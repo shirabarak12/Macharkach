@@ -47,4 +47,6 @@ docker compose exec -T app npm run -s demo:reset-passwords
 password=$(tr -d '\r' < "$file" | grep '^סיסמה: ' | tail -1 | cut -d' ' -f2)
 sign_in
 echo 'ok: new demo passwords work'
+docker compose exec -T app npm run -s demo:fill -- --yes
+expect 'the demo data is ready' 18 "$(tasks)"
 rm -f "$jar"

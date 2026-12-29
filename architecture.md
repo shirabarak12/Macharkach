@@ -72,6 +72,7 @@ flowchart LR
     migrations/
     tests/
   scripts/db/          # גיבוי ושחזור
+  docs/demo.md         # תסריט ההצגה; server/demo-data.ts ממלא את חשבונות ההדגמה, רק במחשב
   docs/running.md      # מדריך הפעלה
   tests/e2e/
   .env.example         # שמות משתנים בלבד

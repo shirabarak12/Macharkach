@@ -15,6 +15,9 @@
 | [mockups.html](mockups.html) | מוקאפים מגרסה 1.2, כולל רכיבים שירדו |
 | [milestones.md](milestones.md) | אבני הדרך ויומן האישורים |
 | [docs/running.md](docs/running.md) | הפעלה, כיבוי, גיבוי ושחזור |
+| [docs/google.md](docs/google.md) | חיבור יומן Google וכניסה עם Google |
+| [docs/demo.md](docs/demo.md) | תסריט ההצגה ונתוני ההדגמה |
+| [docs/open-items.md](docs/open-items.md) | מה ירד ומה עוד לא נבדק |
 | [docs/vercel.md](docs/vercel.md) | הגרסה שבאינטרנט, ב-Vercel |
 
 ## הפעלה

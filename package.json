@@ -1,12 +1,13 @@
 {
   "name": "macharkach",
   "private": true,
-  "version": "0.10.0",
+  "version": "0.11.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "start": "node --import tsx server/index.ts",
     "demo:reset-passwords": "node --import tsx server/reset-demo-passwords.ts",
+    "demo:fill": "node --import tsx server/demo-fill.ts",
     "build": "tsc -b && vite build",
     "build:vercel": "npm run build && node --import tsx scripts/build-vercel.ts",
     "preview": "vite preview",

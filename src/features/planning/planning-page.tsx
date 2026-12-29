@@ -204,9 +204,9 @@ function Review({ plan, tasks, calendar, availability, tz }: ReviewProps) {
             <li key={r.taskId}>
               <Card className="grid gap-s2">
                 <div className="flex items-start gap-s2">
-                  <span className="grid place-items-center size-touch shrink-0">
+                  <label className="grid place-items-center size-touch shrink-0 cursor-pointer">
                     <input type="checkbox" checked={r.chosen} onChange={(e) => edit(r.taskId, { chosen: e.target.checked })} aria-label={`לשבץ: ${title}`} />
-                  </span>
+                  </label>
                   <div className="flex-1 min-w-0 grid gap-s1 py-s2">
                     <p className="m-0 font-bold">
                       <bdi dir="ltr">{end ? `${r.start}–${end}` : '--:--'}</bdi>

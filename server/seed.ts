@@ -8,10 +8,10 @@ import { asUser, transaction, type Db } from './db';
 import { isOnline } from './online';
 import { generatePassword, hashPassword } from './password';
 
-const TZ = 'Asia/Jerusalem';
+export const TZ = 'Asia/Jerusalem';
 const ADMIN = { email: 'admin@macharkach.local', name: 'מנהל מערכת' };
 type DemoTask = { title: string; category: string; day?: number; time?: string; due?: number; done?: boolean; urgency?: 1 | 2 | 3 };
-const PARTICIPANTS: Array<{ email: string; name: string; tasks: DemoTask[] }> = [
+export const PARTICIPANTS: Array<{ email: string; name: string; tasks: DemoTask[] }> = [
   {
     email: 'dana@macharkach.local',
     name: 'דנה',

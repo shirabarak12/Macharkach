@@ -28,7 +28,7 @@ export function TaskItem({ task, category, tz, today, now, busy, onToggle, onDel
   const total = task.subtasks_total ?? 0;
   return (
     <li className="flex items-start gap-s2 min-h-touch py-s2 px-s3 border-b border-divider last:border-b-0">
-      <span className="grid place-items-center size-touch shrink-0">
+      <label className="grid place-items-center size-touch shrink-0 cursor-pointer">
         <input
           type="checkbox"
           checked={done}
@@ -36,7 +36,7 @@ export function TaskItem({ task, category, tz, today, now, busy, onToggle, onDel
           onChange={(e) => onToggle(task, e.target.checked)}
           aria-label={`${done ? 'סימון כלא הושלמה' : 'סימון כהושלמה'}: ${task.title}`}
         />
-      </span>
+      </label>
       <div className="flex-1 min-w-0 grid gap-s1 py-s2">
         <Link
           to={`/tasks/${task.id}`}

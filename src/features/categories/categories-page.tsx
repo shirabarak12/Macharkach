@@ -98,9 +98,9 @@ export function CategoriesPage() {
             editing?.id === c.id ? (
               <EditRow key={c.id} category={c} onDone={() => setEditing(null)} />
             ) : (
-              <li key={c.id} className="flex items-center gap-s3 px-s4 py-s2 min-h-touch border-b border-divider last:border-b-0">
+              <li key={c.id} className="flex flex-wrap items-center gap-s3 px-s4 py-s2 min-h-touch border-b border-divider last:border-b-0">
                 <span className={cn('size-s4 rounded-full shrink-0', colorClass(c.color))} aria-hidden="true" />
-                <span className="flex-1">{c.name}</span>
+                <span className="flex-1 min-w-[96px] break-words">{c.name}</span>
                 <Button variant="ghost" aria-label={`עריכה: ${c.name}`} onClick={() => setEditing(c)}>
                   עריכה
                 </Button>

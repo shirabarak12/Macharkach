@@ -70,6 +70,7 @@ export default function CalendarGrid({ view, day, data, items, clashing, hours, 
   const navigate = useNavigate();
   const guard = usePostponeGuard();
   const controller = useCalendarController();
+  const gridRef = useRef<HTMLDivElement>(null);
   const waitingRef = useRef<HTMLDivElement>(null);
   const [initial] = useState({ view, day });
 
@@ -77,6 +78,20 @@ export default function CalendarGrid({ view, day, data, items, clashing, hours, 
     controller.changeView(FC_VIEW[view]);
     controller.gotoDate(day);
   }, [controller, view, day]);
+
+  // The hours scroll inside the grid. On an empty day there is nothing in it to focus, so the area itself takes the keyboard.
+  useEffect(() => {
+    const id = window.requestAnimationFrame(() => {
+      for (const el of gridRef.current?.querySelectorAll<HTMLElement>('div') ?? []) {
+        if (el.scrollHeight <= el.clientHeight || getComputedStyle(el).overflowY !== 'auto') continue;
+        el.tabIndex = 0;
+        // Something that takes focus must be a real part of the table: the scrolling area becomes the group of its row.
+        el.parentElement?.closest('[role=rowgroup]')?.setAttribute('role', 'presentation');
+        el.setAttribute('role', 'rowgroup');
+      }
+    });
+    return () => window.cancelAnimationFrame(id);
+  }, [view, day, items]);
 
   useEffect(() => {
     if (!waitingRef.current) return;
@@ -176,7 +191,7 @@ export default function CalendarGrid({ view, day, data, items, clashing, hours, 
   return (
     <>
       <div ref={waitingRef} className="empty:hidden">{children}</div>
-      <div className="cal bg-panel border border-divider rounded-lg overflow-hidden min-w-0" data-testid="calendar" data-view={view}>
+      <div ref={gridRef} className="cal bg-panel border border-divider rounded-lg overflow-hidden min-w-0" data-testid="calendar" data-view={view}>
         <FullCalendar
           controller={controller}
           plugins={[classicTheme, dayGridPlugin, timeGridPlugin, interactionPlugin]}
