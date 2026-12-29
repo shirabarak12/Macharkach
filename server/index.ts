@@ -2,6 +2,7 @@ import { prepareKeyFile } from './ai/config';
 import { buildApp } from './app';
 import { cleanUp } from './clean-up';
 import { createPool } from './db';
+import { prepareGoogleFile } from './google/config';
 import { startLive } from './live';
 import { migrate } from './migrate';
 import { seedDemo } from './seed';
@@ -20,6 +21,7 @@ if (process.env.SEED_DEMO !== 'false') {
   const file = await seedDemo(pool);
   if (file) console.log('Demo accounts created. The passwords are in local/demo-accounts.txt');
   prepareKeyFile();
+  prepareGoogleFile();
 }
 
 const live = startLive(url, pool);

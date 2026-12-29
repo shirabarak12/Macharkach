@@ -7,6 +7,8 @@ const databaseUrl = new URL(process.env.DATABASE_URL ?? 'postgres://postgres:pos
 databaseUrl.pathname = '/macharkach_e2e';
 export const E2E_DATABASE_URL = databaseUrl.toString();
 
+export const GOOGLE_TEST_URL = `http://127.0.0.1:${PORT + 2}`;
+
 export default defineConfig({
   testDir: 'tests/e2e',
   fullyParallel: true,
@@ -36,6 +38,10 @@ export default defineConfig({
       // The real AI is never called from tests.
       GEMINI_API_KEY: 'fake-key-for-tests-only',
       GOOGLE_GEMINI_BASE_URL: `http://127.0.0.1:${PORT + 1}`,
+      // Neither is the real Google.
+      GOOGLE_TEST_URL,
+      GOOGLE_CLIENT_ID: 'tests.apps.googleusercontent.com',
+      GOOGLE_CLIENT_SECRET: 'GOCSPX-fake-secret-for-tests',
       VITE_SUPPORT_EMAIL: 'support@example.com',
     },
   },

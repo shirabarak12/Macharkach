@@ -62,7 +62,7 @@ function Preview({ source, target }: { source: string; target: string }) {
   if (!tasks.length) return <InfoNotice>אין משימות ביום הזה.</InfoNotice>;
 
   const there = calendarItems(to.data, tz);
-  const names = there.filter((i) => i.kind !== 'event').map((i) => i.title);
+  const names = there.filter((i) => i.kind === 'task' || i.kind === 'planned').map((i) => i.title);
   const copyItem = (t: Task) => {
     const item = taskItem({ ...t, ...copyOf(t, target, keepHours, [], tz) }, tz);
     return item ? { ...item, key: `copy:${t.id}`, done: false } : null;
@@ -103,9 +103,9 @@ function Preview({ source, target }: { source: string; target: string }) {
             <li key={t.id}>
               <Card className="grid gap-s2">
                 <div className="flex items-start gap-s2">
-                  <span className="grid place-items-center size-touch shrink-0">
+                  <label className="grid place-items-center size-touch shrink-0 cursor-pointer">
                     <input type="checkbox" checked={isChosen(t)} onChange={(e) => setChanged({ ...changed, [t.id]: e.target.checked })} aria-label={`לשכפל: ${t.title}`} />
-                  </span>
+                  </label>
                   <div className="flex-1 min-w-0 grid gap-s1 py-s2">
                     <p className="m-0 font-bold break-words">{t.title}</p>
                     <p className="m-0 text-sm text-secondary">

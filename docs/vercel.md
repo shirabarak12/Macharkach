@@ -23,6 +23,8 @@
 | `ADMIN_PASSWORD` | סיסמה למנהל המערכת, לפחות 10 תווים |
 | `DEMO_PASSWORD` | סיסמה אחרת לארבעת המשתתפים, לפחות 10 תווים |
 
+`GOOGLE_CLIENT_ID` ו-`GOOGLE_CLIENT_SECRET` הם רשות, בשביל יומן Google: ראו [google.md](google.md).
+
 את `DATABASE_URL` לא כותבים: Neon מוסיף אותו לבד.
 
 ## כניסה

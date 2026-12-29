@@ -36,8 +36,15 @@ export async function readCalendar(tx: Tx, from: string, to: string, tz: string)
      order by coalesce(t.scheduled_start, t.scheduled_date::timestamp at time zone $3), t.id`,
     range,
   );
+  const google = await tx.query(
+    `select id, title, start_date, end_date, starts_at, ends_at, free from public.google_events
+     where (start_date <= $2::date and end_date >= $1::date)
+       or (starts_at < (($2::date + 1)::timestamp at time zone $3) and ends_at > ($1::date::timestamp at time zone $3))
+     order by coalesce(starts_at, start_date::timestamp at time zone $3), id`,
+    range,
+  );
   const planned = await tx.query('select * from public.recurrence_planned($1, $2)', [from, to]);
-  return { events: events.rows, tasks: tasks.rows, planned: planned.rows } as CalendarData<PlannableTask>;
+  return { events: events.rows, tasks: tasks.rows, planned: planned.rows, google: google.rows } as CalendarData<PlannableTask>;
 }
 
 export async function readAvailability(tx: Tx): Promise<AvailabilityRow[]> {

@@ -199,9 +199,9 @@ function SuggestionCard({ suggestion, row, saved, errors, today, onChoose, onEdi
               ✓
             </span>
           ) : (
-            <span className="grid place-items-center size-touch shrink-0">
+            <label className="grid place-items-center size-touch shrink-0 cursor-pointer">
               <input type="checkbox" checked={row.chosen} onChange={(e) => onChoose(e.target.checked)} aria-label={`לשמור: ${name}`} />
-            </span>
+            </label>
           )}
           <div className="flex-1 min-w-0 grid gap-s1 py-s2">
             <p className="m-0 break-words whitespace-pre-wrap font-bold">{name}</p>

@@ -65,6 +65,8 @@
 @layer base {
   html {
     background: var(--bg);
+    /* What gets the focus must not stop behind the navigation or a message at the bottom. */
+    scroll-padding-block: var(--s4) 184px;
   }
   body {
     margin: 0;

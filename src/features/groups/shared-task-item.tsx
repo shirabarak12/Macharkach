@@ -40,7 +40,7 @@ export function SharedTaskItem({ task, group, me, editing, onEdit, onDirty }: Pr
   }
   return (
     <li className="flex items-start gap-s2 min-h-touch py-s2 px-s3 border-b border-divider last:border-b-0">
-      <span className="grid place-items-center size-touch shrink-0">
+      <label className="grid place-items-center size-touch shrink-0 cursor-pointer">
         <input
           type="checkbox"
           checked={done}
@@ -48,7 +48,7 @@ export function SharedTaskItem({ task, group, me, editing, onEdit, onDirty }: Pr
           onChange={(e) => m.complete.mutate({ task, done: e.target.checked }, failed)}
           aria-label={`${done ? 'סימון כלא הושלמה' : 'סימון כהושלמה'}: ${task.title}`}
         />
-      </span>
+      </label>
       <div className="flex-1 min-w-0 grid gap-s1 py-s2">
         <p className={cn('m-0 break-words', done && 'line-through text-secondary')}>{task.title}</p>
         {task.description && <p className="m-0 text-sm whitespace-pre-wrap break-words">{task.description}</p>}

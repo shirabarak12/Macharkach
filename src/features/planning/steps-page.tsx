@@ -112,9 +112,9 @@ function Breakdown({ task }: { task: Task }) {
               <ul className="list-none m-0 p-0 grid gap-s2" data-testid="steps">
                 {steps.map((s, i) => (
                   <li key={i} className="flex items-center gap-s2">
-                    <span className="grid place-items-center size-touch shrink-0">
+                    <label className="grid place-items-center size-touch shrink-0 cursor-pointer">
                       <input type="checkbox" checked={s.chosen} onChange={(e) => change(i, { chosen: e.target.checked })} aria-label={`להוסיף: ${s.title}`} />
-                    </span>
+                    </label>
                     <input
                       value={s.title}
                       maxLength={200}

@@ -70,6 +70,7 @@ export default function CalendarGrid({ view, day, data, items, clashing, hours, 
   const navigate = useNavigate();
   const guard = usePostponeGuard();
   const controller = useCalendarController();
+  const gridRef = useRef<HTMLDivElement>(null);
   const waitingRef = useRef<HTMLDivElement>(null);
   const [initial] = useState({ view, day });
 
@@ -77,6 +78,20 @@ export default function CalendarGrid({ view, day, data, items, clashing, hours, 
     controller.changeView(FC_VIEW[view]);
     controller.gotoDate(day);
   }, [controller, view, day]);
+
+  // The hours scroll inside the grid. On an empty day there is nothing in it to focus, so the area itself takes the keyboard.
+  useEffect(() => {
+    const id = window.requestAnimationFrame(() => {
+      for (const el of gridRef.current?.querySelectorAll<HTMLElement>('div') ?? []) {
+        if (el.scrollHeight <= el.clientHeight || getComputedStyle(el).overflowY !== 'auto') continue;
+        el.tabIndex = 0;
+        // Something that takes focus must be a real part of the table: the scrolling area becomes the group of its row.
+        el.parentElement?.closest('[role=rowgroup]')?.setAttribute('role', 'presentation');
+        el.setAttribute('role', 'rowgroup');
+      }
+    });
+    return () => window.cancelAnimationFrame(id);
+  }, [view, day, items]);
 
   useEffect(() => {
     if (!waitingRef.current) return;
@@ -100,8 +115,8 @@ export default function CalendarGrid({ view, day, data, items, clashing, hours, 
         allDay: i.allDay,
         color: `var(--cat-${category?.color ?? 'general'})`,
         className: `cal-item cal-${i.kind}${i.done ? ' cal-done' : ''}${!i.allDay && minutesBetween(i.start, i.end) <= 30 ? ' cal-short' : ''}`,
-        editable: i.kind !== 'planned',
-        durationEditable: i.kind === 'event' || !i.allDay,
+        editable: i.kind === 'event' || i.kind === 'task',
+        durationEditable: i.kind === 'event' || (i.kind === 'task' && !i.allDay),
         interactive: true,
         extendedProps: { item: i, category: category?.name, clash: clashes.has(i.key) },
       };
@@ -176,7 +191,7 @@ export default function CalendarGrid({ view, day, data, items, clashing, hours, 
   return (
     <>
       <div ref={waitingRef} className="empty:hidden">{children}</div>
-      <div className="cal bg-panel border border-divider rounded-lg overflow-hidden min-w-0" data-testid="calendar" data-view={view}>
+      <div ref={gridRef} className="cal bg-panel border border-divider rounded-lg overflow-hidden min-w-0" data-testid="calendar" data-view={view}>
         <FullCalendar
           controller={controller}
           plugins={[classicTheme, dayGridPlugin, timeGridPlugin, interactionPlugin]}
@@ -222,8 +237,10 @@ export default function CalendarGrid({ view, day, data, items, clashing, hours, 
             navigate(`/calendar/new?day=${at.slice(0, 10)}${info.allDay ? '' : `&time=${at.slice(11, 16)}`}${info.allDay && view !== 'month' ? '&allDay=1' : ''}`, { state: { from } });
           }}
           eventClick={(info) => {
-            const path = itemPath(info.event.extendedProps.item as CalendarItem);
+            const item = info.event.extendedProps.item as CalendarItem;
+            const path = itemPath(item);
             if (path) navigate(path, { state: { from } });
+            else if (item.kind === 'google') toast.show({ text: `${item.title}: ${dayText(item.start.slice(0, 10))}, ${whenText(item)}. האירוע מ-Google, ומשנים אותו רק שם.` });
             else toast.show({ text: 'זו פעם עתידית של משימה חוזרת. אפשר יהיה לשנות אותה כשהיא תתקרב.' });
           }}
           eventDrop={(info) => placed(info.event, false, info.revert)}
@@ -251,12 +268,13 @@ function WeekDay({ date }: { date: Date }) {
 /** Title and hour, with words for what the colours and signs mean. */
 function ItemContent({ info, timeText }: { info: EventApi; timeText: string }) {
   const { item, category, clash } = info.extendedProps as { item?: CalendarItem; category?: string; clash?: boolean };
-  const kind = item?.kind === 'event' ? 'אירוע' : item?.kind === 'planned' ? 'פעם עתידית של משימה חוזרת' : 'משימה';
+  const kind = item?.kind === 'event' ? 'אירוע' : item?.kind === 'google' ? 'אירוע מ-Google, לקריאה בלבד' : item?.kind === 'planned' ? 'פעם עתידית של משימה חוזרת' : 'משימה';
   return (
     <span className="cal-text">
       {timeText && <span className="cal-time">{timeText.replace(/\b\d:/g, '0$&')} </span>}
       {item?.done && <span aria-hidden="true">✓ </span>}
       {clash && <span aria-hidden="true">⚠ </span>}
+      {item?.kind === 'google' && <span className="cal-google-mark" aria-hidden="true">Google </span>}
       <span className="cal-title">{info.title}</span>
       {item && (
         <span className="sr-only">

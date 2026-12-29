@@ -1,9 +1,10 @@
-import { NavLink, Outlet } from 'react-router-dom';
+import { Link, NavLink, Outlet } from 'react-router-dom';
 import { CalendarDays, House, ListChecks, Settings, Users } from 'lucide-react';
 import type { ComponentType } from 'react';
 import { cn } from '@/lib/cn';
 import { useUnread } from '@/features/updates/api';
 import { useLive } from '@/features/updates/use-live';
+import { useGoogleUpdates } from '@/features/google/api';
 import { ReminderBanner } from '@/features/reminders/reminder-banner';
 import { OfflineBanner } from '@/pwa/offline-banner';
 
@@ -63,6 +64,7 @@ function NavItems({ variant }: { variant: 'bottom' | 'side' }) {
 
 export function AppLayout() {
   useLive();
+  useGoogleUpdates();
   return (
     <div className="min-h-dvh md:flex">
       <a
@@ -76,7 +78,9 @@ export function AppLayout() {
         aria-label="ניווט ראשי"
         className="hidden md:flex md:flex-col md:gap-s6 md:w-[220px] md:shrink-0 md:p-s4 md:border-e md:border-divider md:bg-panel md:min-h-dvh md:sticky md:top-0"
       >
-        <img src="/logo.png" alt="מחרכך – פחות לדחות. יותר לחיות." className="brand-logo" style={{ maxWidth: 140 }} />
+        <Link to="/" aria-label="מחרכך, לעמוד הראשי" className="block w-fit mx-auto rounded-md">
+          <img src="/logo.png" alt="" className="brand-logo" style={{ maxWidth: 140 }} />
+        </Link>
         <NavItems variant="side" />
       </nav>
       <div className="flex-1 min-w-0 pb-[88px] md:pb-0">

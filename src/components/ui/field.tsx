@@ -75,7 +75,7 @@ export const CheckboxField = forwardRef<HTMLInputElement, CheckboxProps>(functio
           aria-describedby={error ? errorId : undefined}
           {...rest}
         />
-        <label htmlFor={inputId} className="text-sm leading-normal">
+        <label htmlFor={inputId} className="text-sm leading-normal pb-[3px]">
           {label}
         </label>
       </div>

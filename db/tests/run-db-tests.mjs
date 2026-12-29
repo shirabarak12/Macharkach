@@ -1528,6 +1528,31 @@ try {
     await as(userA);
     assert.equal((await db.query('select 1 from public.weekly_summaries')).rowCount, 1);
   });
+
+  await test('Google: own events only, read only, and the permission is out of reach', async () => {
+    await setupUsers();
+    await asAdmin();
+    const { rows: [c] } = await db.query(`insert into public.google_connections (user_id, email) values ($1, 'a@example.com') returning id`, [userA]);
+    await db.query(`insert into private.google_tokens values ($1, 'sealed')`, [c.id]);
+    const add = `insert into public.google_events (connection_id, user_id, title, start_date, end_date, starts_at, ends_at, free) values ($1, $2, 'x', $3, $4, $5, $6, false)`;
+    await db.query(add, [c.id, userA, null, null, '2027-01-05T07:00Z', '2027-01-05T08:00Z']);
+    await expectError(add, [c.id, userA, '2027-01-05', '2027-01-04', null, null], /google_events_days_or_hours/);
+    const count = async (table) => (await db.query(`select 1 from public.${table}`)).rowCount;
+    await as(userB);
+    assert.deepEqual([await count('google_events'), await count('google_connections')], [0, 0]);
+    await as(userA);
+    assert.deepEqual([await count('google_events'), await count('google_connections')], [1, 1]);
+    await expectError(`update public.google_events set title = 'y'`, [], /permission denied/);
+    await expectError('delete from public.google_connections', [], /permission denied/);
+    await expectError('select * from private.google_tokens', [], /permission denied/);
+    const { rows: [g] } = await db.query('select id from public.google_events');
+    const fields = JSON.stringify({ title: 'y', timezone: 'Asia/Jerusalem', start_date: '2027-01-05', end_date: '2027-01-05' });
+    await expectError('select public.event_save($1, $2, 1, $3)', [g.id, fields, randomUUID()], /not found/);
+    await asAdmin();
+    await db.query('delete from public.google_connections where user_id = $1', [userA]);
+    assert.equal(await count('google_events'), 0);
+    assert.equal((await db.query('select 1 from private.google_tokens')).rowCount, 0);
+  });
 } catch (err) {
   failures++;
   results.push(`  ✗ setup failed: ${err.message}`);
