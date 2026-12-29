@@ -1,3 +1,4 @@
+import type { Reminder } from './reminders';
 import { z } from 'zod';
 import { dayLabel } from './tasks';
 import { isValidDay, utcToZoned } from './zoned';
@@ -53,6 +54,8 @@ export type Update = {
   created_at: string;
   read_at: string | null;
 };
+/** A reminder that was shown, in the same list of updates. */
+export type ShownReminder = Pick<Reminder, 'title' | 'starts_at'> & { id: string; kind: 'reminder'; item: Pick<Reminder, 'kind' | 'id'>; created_at: string; read_at: string };
 
 /** Someone without a name, or who has left the group. */
 export const NO_NAME = 'מישהו מהקבוצה';

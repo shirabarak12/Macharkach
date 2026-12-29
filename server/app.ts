@@ -12,6 +12,7 @@ import { groupRoutes } from './routes/groups';
 import { notesRoutes } from './routes/notes';
 import { planningRoutes } from './routes/planning';
 import { postponeRoutes } from './routes/postpone';
+import { progressRoutes } from './routes/progress';
 
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 const dist = join(import.meta.dirname, '..', 'dist');
@@ -49,6 +50,7 @@ export async function buildApp(pool: Db, live: Live | null = null): Promise<Fast
   notesRoutes(app, pool);
   planningRoutes(app, pool);
   postponeRoutes(app, pool);
+  progressRoutes(app, pool);
   groupRoutes(app, pool, live);
 
   // Online, Vercel itself serves the screens and only /api reaches this server.

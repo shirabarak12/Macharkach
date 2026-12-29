@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { groupNameSchema, listNameSchema, sharedFormSchema, type GroupDetails, type GroupSummary, type HomeShared, type Update } from '../../shared/groups';
+import { groupNameSchema, listNameSchema, sharedFormSchema, type GroupDetails, type GroupSummary, type HomeShared, type ShownReminder, type Update } from '../../shared/groups';
 import type { Db, Tx } from '../db';
 import { HttpError } from '../errors';
 import type { Live } from '../live';
@@ -170,14 +170,21 @@ export function groupRoutes(app: FastifyInstance, pool: Db, live: Live | null) {
 
   // ---- Updates inside the app (PRD FR11) ----
   app.get('/api/updates', (req) =>
-    run(req, async (tx): Promise<Update[]> => {
+    run(req, async (tx): Promise<Array<Update | ShownReminder>> => {
       const names = new Map((await people(tx)).map((p) => [`${p.group_id}:${p.user_id}`, p.name]));
       const { rows } = await tx.query<Omit<Update, 'actor'> & { actor_id: string | null }>(
         `select u.id, u.kind, u.created_at, u.read_at, u.actor_id, s.title, s.group_id, g.name as group_name
          from public.updates u join public.shared_tasks s on s.id = u.shared_task_id join public.groups g on g.id = s.group_id
          where s.deleted_at is null order by u.created_at desc, u.id limit 50`,
       );
-      return rows.map(({ actor_id, ...r }) => ({ ...r, actor: names.get(`${r.group_id}:${actor_id}`) ?? null }));
+      const reminders = await tx.query<ShownReminder>(
+        `select r.id, 'reminder' as kind, coalesce(t.title, e.title) as title, r.starts_at, r.shown_at as created_at, r.shown_at as read_at,
+           jsonb_build_object('kind', case when r.task_id is null then 'event' else 'task' end, 'id', coalesce(r.task_id, r.event_id)) as item
+         from public.reminders r left join public.tasks t on t.id = r.task_id left join public.calendar_events e on e.id = r.event_id
+         where t.deleted_at is null order by r.shown_at desc, r.id limit 50`,
+      );
+      const updates = rows.map(({ actor_id, ...r }) => ({ ...r, actor: names.get(`${r.group_id}:${actor_id}`) ?? null }));
+      return [...updates, ...reminders.rows].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at)).slice(0, 50);
     }),
   );
   app.post('/api/updates/read', (req) =>

@@ -68,14 +68,15 @@ export function useLive() {
 
 /** A short message when something new arrives while the app is open. */
 function useNewUpdateToast() {
-  const updates = useUpdates().data;
+  const all = useUpdates().data;
   const toast = useToast();
   const navigate = useNavigate();
   const known = useRef<Set<string> | null>(null);
   useEffect(() => {
-    if (!updates) return;
+    if (!all) return;
+    const updates = all.filter((u) => u.kind !== 'reminder'); // a reminder has a place of its own
     const fresh = known.current ? updates.filter((u) => !u.read_at && !known.current?.has(u.id)) : [];
     known.current = new Set(updates.map((u) => u.id));
     if (fresh[0]) toast.show({ text: updateText(fresh[0]), actionLabel: 'לעדכונים', onAction: () => void navigate('/updates') });
-  }, [updates, toast, navigate]);
+  }, [all, toast, navigate]);
 }

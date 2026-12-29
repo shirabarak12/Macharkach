@@ -12,6 +12,9 @@ export const queryKeys = {
   top: (userId: string) => ['user', userId, 'tasks', 'top'] as const,
   plan: (userId: string, day: string) => ['user', userId, 'tasks', 'plan', day] as const,
   morning: (userId: string, day: string) => ['user', userId, 'tasks', 'morning', day] as const,
+  /** Under "tasks": a changed hour or a deleted task changes the reminder and the numbers. */
+  reminders: (userId: string) => ['user', userId, 'tasks', 'reminders'] as const,
+  progress: (userId: string, period: string) => ['user', userId, 'tasks', 'progress', period] as const,
   mood: (userId: string) => ['user', userId, 'mood'] as const,
   groups: (userId: string) => ['user', userId, 'groups'] as const,
   groupList: (userId: string) => ['user', userId, 'groups', 'list'] as const,

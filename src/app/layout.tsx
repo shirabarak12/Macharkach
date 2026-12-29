@@ -4,6 +4,7 @@ import type { ComponentType } from 'react';
 import { cn } from '@/lib/cn';
 import { useUnread } from '@/features/updates/api';
 import { useLive } from '@/features/updates/use-live';
+import { ReminderBanner } from '@/features/reminders/reminder-banner';
 import { OfflineBanner } from '@/pwa/offline-banner';
 
 // Only screens that exist are in the navigation (no dead buttons, PRD 1.4).
@@ -80,6 +81,7 @@ export function AppLayout() {
       </nav>
       <div className="flex-1 min-w-0 pb-[88px] md:pb-0">
         <OfflineBanner />
+        <ReminderBanner />
         <main id="main" tabIndex={-1} className="max-w-[var(--page)] mx-auto p-s4 md:p-s6 outline-none">
           <Outlet />
         </main>

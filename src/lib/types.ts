@@ -20,6 +20,7 @@ export type Preferences = {
   timezone: string;
   ai_enabled: boolean;
   proactive_enabled: boolean;
+  reminders_enabled: boolean;
   challenge: string | null;
   life_areas: string[];
   theme: Theme;

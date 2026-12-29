@@ -2,17 +2,18 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ErrorNotice, Loading } from '@/components/ui/status';
 import { useToday } from '@/features/tasks/use-today';
-import { momentText, updateText, type Update } from '@shared/groups';
+import { momentText, updateText, type ShownReminder, type Update } from '@shared/groups';
+import { reminderLink } from '@shared/reminders';
 import { useMarkRead, useUpdates } from './api';
 
-/** S15: what happened in my groups. Opening the screen marks everything as read. */
+/** S15: what happened in my groups, and reminders that appeared. Opening the screen marks everything as read. */
 export function UpdatesPage() {
   const list = useUpdates();
   return (
     <div className="grid gap-s5 max-w-[640px]">
       <header className="grid gap-s1">
         <h1 className="text-title">עדכונים</h1>
-        <p className="m-0 text-secondary">בקשות ומשימות שהושלמו בקבוצות, מ-30 הימים האחרונים.</p>
+        <p className="m-0 text-secondary">בקשות ומשימות שהושלמו בקבוצות, ותזכורות שהופיעו. מ-30 הימים האחרונים.</p>
       </header>
       {list.isPending ? (
         <Loading label="טוען עדכונים…" />
@@ -27,7 +28,7 @@ export function UpdatesPage() {
   );
 }
 
-function UpdateList({ updates }: { updates: Update[] }) {
+function UpdateList({ updates }: { updates: Array<Update | ShownReminder> }) {
   const { tz, today } = useToday();
   const { mutate: markRead, isPending } = useMarkRead();
   // What was new when it was first seen here stays marked until the screen closes.
@@ -44,13 +45,13 @@ function UpdateList({ updates }: { updates: Update[] }) {
     <ul className="list-none m-0 p-0 bg-panel border border-divider rounded-lg" data-testid="updates">
       {updates.map((u) => (
         <li key={u.id} className="border-b border-divider last:border-b-0">
-          <Link to={`/groups/${u.group_id}`} className="grid gap-s1 min-h-touch px-s4 py-s3 no-underline text-text">
+          <Link to={u.kind === 'reminder' ? reminderLink(u.item) : `/groups/${u.group_id}`} state={{ from: '/updates' }} className="grid gap-s1 min-h-touch px-s4 py-s3 no-underline text-text">
             <span className="break-words">
               {seen.has(u.id) && <strong className="rounded-full pastel bg-butter text-ink text-xs px-s2 me-s2">חדש</strong>}
-              {updateText(u)}
+              {u.kind === 'reminder' ? `תזכורת: ״${u.title}״, ${momentText(u.starts_at, tz, today)}` : updateText(u)}
             </span>
             <span className="text-sm text-secondary">
-              {u.group_name} · {momentText(u.created_at, tz, today)}
+              {u.kind === 'reminder' ? 'הופיעה' : `${u.group_name} ·`} {momentText(u.created_at, tz, today)}
             </span>
           </Link>
         </li>

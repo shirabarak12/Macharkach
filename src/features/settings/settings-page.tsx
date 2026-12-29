@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ChevronLeft, Clock, Info, LogOut, Shield, User, UserCog, Users, FileText, Palette, Sparkles, Tags } from 'lucide-react';
+import { Bell, ChartNoAxesColumn, ChevronLeft, Clock, Info, LogOut, Shield, User, UserCog, Users, FileText, Palette, Sparkles, Tags } from 'lucide-react';
 import type { ComponentType } from 'react';
 import { useAuth } from '@/app/auth-context';
 import { useProfile } from '@/features/profile/api';
@@ -15,6 +15,8 @@ const ROWS: Row[] = [
   { to: '/settings/display', label: 'תצוגה ולשון פנייה', icon: Palette },
   { to: '/settings/categories', label: 'קטגוריות', icon: Tags },
   { to: '/settings/availability', label: 'שעות זמינות', icon: Clock },
+  { to: '/settings/reminders', label: 'תזכורת', icon: Bell },
+  { to: '/progress', label: 'התקדמות', icon: ChartNoAxesColumn },
   { to: '/groups', label: 'קבוצות', icon: Users },
   { to: '/settings/ai', label: 'AI', icon: Sparkles },
   { to: '/legal/terms', label: 'תנאי שימוש', icon: FileText },

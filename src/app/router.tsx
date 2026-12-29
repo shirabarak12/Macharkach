@@ -29,6 +29,8 @@ import { PostponePage } from '@/features/postpone/postpone-page';
 import { GroupPage } from '@/features/groups/group-page';
 import { GroupsPage } from '@/features/groups/groups-page';
 import { JoinPage } from '@/features/groups/join-page';
+import { ProgressPage } from '@/features/progress/progress-page';
+import { RemindersPage } from '@/features/settings/reminders-page';
 import { UpdatesPage } from '@/features/updates/updates-page';
 import { CategoriesPage } from '@/features/categories/categories-page';
 
@@ -70,9 +72,11 @@ export const router = createBrowserRouter([
               { path: '/groups/:id', element: <GroupPage /> },
               { path: '/join', element: <JoinPage /> },
               { path: '/updates', element: <UpdatesPage /> },
+              { path: '/progress', element: <ProgressPage /> },
               { path: '/settings', element: <SettingsPage /> },
               { path: '/settings/categories', element: <CategoriesPage /> },
               { path: '/settings/availability', element: <AvailabilityPage /> },
+              { path: '/settings/reminders', element: <RemindersPage /> },
               { path: '/settings/ai', element: <AiSettingsPage /> },
               { path: '/settings/display', element: <DisplaySettingsPage /> },
               { path: '/settings/profile', element: <ProfileSettingsPage /> },

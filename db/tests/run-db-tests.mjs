@@ -1398,6 +1398,99 @@ try {
     await expectError('select public.shared_save($1, $2, $3, $4)', [t.id, JSON.stringify({ list_id: otherList, title: 'x' }), now.version, randomUUID()], /list not found/);
     await expectError('select public.shared_save(null, $1, null, $2)', [JSON.stringify({ list_id: list, title: 'x', due_date: dayFrom(-1) }), randomUUID()], /past/);
   });
+
+  await test('progress: a postponed task stays in the calculation, a deleted one and steps do not, and only my own', async () => {
+    await setupUsers();
+    await as(userB);
+    await addTask({ title: 'של אחר', scheduled_date: dayFrom(0) });
+    await as(userA);
+    const planned = async (from, to) => (await db.query('select day::text as day, done from public.progress_tasks($1, $2) order by day', [dayFrom(from), dayFrom(to)])).rows.map((r) => `${r.day} ${r.done}`);
+    let t = await addTask({ title: 'נדחתה', scheduled_date: dayFrom(0) });
+    const move = async (fields) => (t = await row('select * from public.task_save($1, $2, $3, $4)', [t.id, JSON.stringify({ title: 'נדחתה', status: 'not_started', ...fields }), t.version, randomUUID()]));
+    await move({ scheduled_date: dayFrom(9) });
+    assert.deepEqual(await planned(0, 1), [`${dayFrom(0)} false`]);
+    assert.deepEqual(await planned(9, 9), [`${dayFrom(9)} false`]);
+    assert.deepEqual(await planned(0, 9), [`${dayFrom(9)} false`], 'counted once');
+    assert.deepEqual((await db.query('select title, times from public.progress_postponed($1, $1)', [dayFrom(0)])).rows, [{ title: 'נדחתה', times: 1 }]);
+    await db.query('select public.task_complete($1, true, $2, $3)', [t.id, t.version, randomUUID()]);
+    assert.deepEqual(await planned(0, 1), [`${dayFrom(0)} true`]);
+    const due = await addTask({ title: 'מועד אחרון בלבד', due_date: dayFrom(1) });
+    await addTask({ title: 'בלי תאריך' });
+    assert.equal((await planned(0, 1)).length, 2);
+    await db.query('select public.task_delete($1, $2, $3)', [due.id, due.version, randomUUID()]);
+    assert.equal((await planned(0, 1)).length, 1);
+    await asAnon();
+    await expectError('select * from public.progress_tasks($1, $1)', [dayFrom(0)], /permission denied/);
+  });
+
+  await test('active days: work counts, looking and deleting do not, and the day stays after the task is purged', async () => {
+    await setupUsers();
+    await as(userA);
+    const days = async () => (await db.query('select day::text as day from public.active_days')).rows.map((r) => r.day);
+    await db.query('select public.recurrence_catch_up()');
+    await db.query('select * from public.progress_tasks($1, $1)', [dayFrom(0)]);
+    assert.deepEqual(await days(), []);
+    const t = await addTask({ title: 'א' });
+    assert.deepEqual(await days(), [dayFrom(0)]);
+    await asAdmin();
+    await db.query('delete from public.active_days');
+    await as(userA);
+    await db.query('select public.task_delete($1, $2, $3)', [t.id, t.version, randomUUID()]);
+    assert.deepEqual(await days(), []);
+    await db.query('select public.event_save(null, $1, null, $2)', [JSON.stringify({ title: 'פגישה', timezone: 'Asia/Jerusalem', start_date: dayFrom(0), end_date: dayFrom(0) }), randomUUID()]);
+    assert.deepEqual(await days(), [dayFrom(0)]);
+    await asAdmin();
+    await db.query('delete from public.tasks');
+    await as(userA);
+    assert.deepEqual(await days(), [dayFrom(0)]);
+    await expectError('insert into public.active_days values ($1, $2)', [userA, dayFrom(-1)], /permission denied/);
+    await as(userB);
+    assert.deepEqual(await days(), []);
+  });
+
+  await test('reminder: once, 15 minutes before, again only for another hour, and never when it is off, done or deleted', async () => {
+    await setupUsers();
+    await as(userA);
+    const inMinutes = (n) => new Date(Date.now() + n * 60_000).toISOString();
+    let t = await addTask({ title: 'א', scheduled_start: inMinutes(30) });
+    const claim = (id = t.id, kind = 'task') => row('select public.reminder_claim($1, $2) as show', [kind, id]).then((r) => r.show);
+    const next = async () => (await db.query('select title, shown from public.reminders_next()')).rows.map((r) => `${r.title} ${r.shown}`);
+    const move = async (fields) => (t = await row('select * from public.task_save($1, $2, $3, $4)', [t.id, JSON.stringify({ title: 'א', status: 'not_started', ...fields }), t.version, randomUUID()]));
+    await addTask({ title: 'בלי שעה', scheduled_date: dayFrom(0) });
+    assert.deepEqual(await next(), ['א false']);
+    assert.equal(await claim(), false, 'too early');
+    await move({ scheduled_start: inMinutes(14) });
+    await as(userB);
+    assert.equal(await claim(), false, 'not mine');
+    assert.deepEqual(await next(), []);
+    await as(userA);
+    assert.deepEqual([await claim(), await claim()], [true, false]);
+    assert.deepEqual(await next(), ['א true']);
+    await move({ scheduled_start: inMinutes(12) });
+    assert.equal(await claim(), true);
+    await move({ scheduled_start: inMinutes(10) });
+    await db.query('update public.preferences set reminders_enabled = false where user_id = $1', [userA]);
+    assert.equal(await claim(), false);
+    await db.query('update public.preferences set reminders_enabled = true where user_id = $1', [userA]);
+    await db.query('select public.task_complete($1, true, $2, $3)', [t.id, t.version, randomUUID()]);
+    assert.deepEqual([await claim(), await next()], [false, []]);
+    const e = await row('select * from public.event_save(null, $1, null, $2)', [JSON.stringify({ title: 'פגישה', timezone: 'Asia/Jerusalem', starts_at: inMinutes(5), ends_at: inMinutes(50) }), randomUUID()]);
+    assert.deepEqual([await claim(e.id, 'event'), await claim(e.id, 'event')], [true, false]);
+    await db.query('select public.event_delete($1, $2)', [e.id, e.version]);
+    assert.deepEqual(await next(), []);
+  });
+
+  await test('weekly summary: one for a week, own only', async () => {
+    await setupUsers();
+    await as(userA);
+    for (const n of [1, 2]) await db.query('select public.summary_store($1, $2)', [dayFrom(0), JSON.stringify({ n })]);
+    assert.deepEqual((await db.query('select payload from public.weekly_summaries')).rows, [{ payload: { n: 2 } }]);
+    await as(userB);
+    assert.equal((await db.query('select 1 from public.weekly_summaries')).rowCount, 0);
+    await db.query('select public.summary_delete($1)', [dayFrom(0)]);
+    await as(userA);
+    assert.equal((await db.query('select 1 from public.weekly_summaries')).rowCount, 1);
+  });
 } catch (err) {
   failures++;
   results.push(`  ✗ setup failed: ${err.message}`);
