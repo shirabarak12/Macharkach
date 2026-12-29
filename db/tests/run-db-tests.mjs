@@ -1275,6 +1275,11 @@ try {
     await db.query('select public.invite_create($1, $2)', [group, hashOf(2)]);
     await as(userB);
     assert.equal(await val('select public.invite_accept($1)', [hashOf(2)]), group);
+    // Only who was there before is told, and once.
+    await as(userA);
+    assert.deepEqual((await db.query('select kind, actor_name, group_id from public.updates')).rows, [{ kind: 'joined', actor_name: 'משתמש ב', group_id: group }]);
+    await as(userB);
+    assert.equal((await db.query('select 1 from public.updates')).rowCount, 0);
     await as(userC);
     assert.deepEqual(await val('select public.invite_look($1)', [hashOf(2)]), { group_id: group, name: 'בית', member: false, members: 2 });
     await asAdmin();
@@ -1296,7 +1301,7 @@ try {
     await expectError('select public.shared_answer($1, true, $2)', [t.id, (await shared(t.id)).version], /nothing to answer/);
     await as(userB);
     assert.equal((await copies()).length, 0);
-    assert.deepEqual((await db.query('select kind from public.updates')).rows, [{ kind: 'assigned' }]);
+    assert.deepEqual((await db.query(`select kind from public.updates where kind <> 'joined'`)).rows, [{ kind: 'assigned' }]);
     await answer(t.id, true);
     const [mine] = await copies();
     assert.deepEqual([mine.title, mine.owner_id], ['לקנות חלב', userB]);
@@ -1316,7 +1321,7 @@ try {
     await answer(t.id, false);
     assert.equal((await shared(t.id)).assignee_id, null);
     await as(userA);
-    assert.deepEqual((await db.query('select kind, actor_id from public.updates')).rows, [{ kind: 'declined', actor_id: userB }]);
+    assert.deepEqual((await db.query(`select kind, actor_id from public.updates where kind <> 'joined'`)).rows, [{ kind: 'declined', actor_id: userB }]);
     await expectError('select public.shared_assign($1, $2, $3)', [t.id, userC, (await shared(t.id)).version], /member not found/);
   });
 
@@ -1327,11 +1332,11 @@ try {
     const [mine] = await copies();
     await db.query('select public.task_complete($1, true, $2, $3)', [mine.id, mine.version, randomUUID()]);
     assert.equal((await shared(t.id)).completed_by, userA);
-    assert.equal((await db.query('select 1 from public.updates')).rowCount, 0);
+    assert.equal((await db.query(`select 1 from public.updates where kind <> 'joined'`)).rowCount, 0);
     await as(userB);
-    assert.deepEqual((await db.query('select kind from public.updates')).rows, [{ kind: 'completed' }]);
+    assert.deepEqual((await db.query(`select kind from public.updates where kind <> 'joined'`)).rows, [{ kind: 'completed' }]);
     await db.query('select public.shared_complete($1, false, $2)', [t.id, (await shared(t.id)).version]);
-    assert.equal((await db.query('select 1 from public.updates')).rowCount, 0);
+    assert.equal((await db.query(`select 1 from public.updates where kind <> 'joined'`)).rowCount, 0);
     await as(userA);
     assert.equal((await copies())[0].status, 'not_started');
     await db.query('select public.shared_complete($1, true, $2)', [t.id, (await shared(t.id)).version]);
@@ -1362,7 +1367,7 @@ try {
     ], /tasks_shared_single/);
   });
 
-  await test('leaving: access ends, tasks stay without an assignee, old links are dead, the last one closes the group', async () => {
+  await test('leaving: access ends, tasks stay, old links are dead, the last one closes the group', async () => {
     const { group, list } = await setupGroup();
     const t = await addShared(list);
     await as(userB);
@@ -1372,13 +1377,43 @@ try {
     for (const table of ['groups', 'shared_tasks', 'tasks', 'updates']) assert.equal((await db.query(`select * from public.${table}`)).rowCount, 0, table);
     for (const n of [1, 4]) await expectError('select public.invite_accept($1)', [hashOf(n)], /not found/);
     await as(userA);
-    assert.equal((await shared(t.id)).assignee_id, null);
+    assert.equal((await shared(t.id)).assignee_id, userA);
     const left = await db.query(`select user_id, actor_id, group_id, shared_task_id from public.updates where kind = 'left'`);
     assert.deepEqual(left.rows, [{ user_id: userA, actor_id: userB, group_id: group, shared_task_id: null }]);
     await db.query('select public.group_leave($1)', [group]);
     await asAdmin();
     assert.equal((await db.query('select 1 from public.groups')).rowCount, 0);
     assert.equal((await db.query('select 1 from public.shared_tasks')).rowCount, 0);
+  });
+
+  await test('leaving: open tasks pass to the next by the order of joining, without the private planning', async () => {
+    const { group, list } = await setupGroup();
+    await db.query('select public.invite_create($1, $2)', [group, hashOf(7)]);
+    await as(userC);
+    await db.query('select public.invite_accept($1)', [hashOf(7)]);
+    const made = {};
+    await as(userB);
+    for (const name of ['open', 'asked', 'done', 'binned']) made[name] = await addShared(list, name);
+    for (const name of ['open', 'done', 'binned']) await assign(made[name].id, userB);
+    const mine = (await copies()).find((c) => c.title === 'open');
+    await addTask({ title: 'שלב פרטי', parent_id: mine.id });
+    await db.query('select public.shared_complete($1, true, $2)', [made.done.id, (await shared(made.done.id)).version]);
+    await db.query('select public.shared_delete($1, $2)', [made.binned.id, (await shared(made.binned.id)).version]);
+    await as(userA);
+    await assign(made.asked.id, userB); // not answered yet
+    await as(userB);
+    await db.query('select public.group_leave($1)', [group]);
+    assert.equal((await db.query('select 1 from public.tasks')).rowCount, 0);
+    // A, B, C: after B comes C.
+    await as(userC);
+    const holds = async () => Object.fromEntries(await Promise.all(Object.entries(made).map(async ([n, t]) => [n, (await shared(t.id)).assignee_id])));
+    assert.deepEqual(await holds(), { open: userC, asked: userC, done: null, binned: null });
+    assert.deepEqual((await db.query('select title from public.tasks order by title')).rows.map((r) => r.title), ['asked', 'open']);
+    assert.deepEqual((await db.query(`select moved, moved_to from public.updates where kind = 'left'`)).rows, [{ moved: 2, moved_to: userC }]);
+    // After the last one comes the first.
+    await db.query('select public.group_leave($1)', [group]);
+    await as(userA);
+    assert.equal((await holds()).open, userA);
   });
 
   await test('lists: names, moving a task, and only an empty list can be deleted', async () => {

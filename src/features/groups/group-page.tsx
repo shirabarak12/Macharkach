@@ -9,7 +9,7 @@ import { ErrorNotice, InfoNotice, Loading } from '@/components/ui/status';
 import { useToast } from '@/components/ui/toast';
 import { useToday } from '@/features/tasks/use-today';
 import { useUnsaved } from '@/features/tasks/use-unsaved';
-import { groupNameSchema, inviteLink, listNameSchema, momentText, NO_NAME, sharedFormSchema, type GroupDetails, type SharedTask } from '@shared/groups';
+import { groupNameSchema, inviteLink, listNameSchema, momentText, nextInLine, NO_NAME, sharedFormSchema, type GroupDetails, type SharedTask } from '@shared/groups';
 import type { z } from 'zod';
 import { useGroup, useGroupMutations } from './api';
 import { SharedTaskItem } from './shared-task-item';
@@ -59,6 +59,8 @@ function Group({ group }: { group: GroupDetails }) {
   // What is being written does not disappear when someone else deletes the task meanwhile.
   const all = editing && !group.tasks.some((t) => t.id === editing.id) ? [...group.tasks, editing] : group.tasks;
   const last = group.people.length === 1;
+  const next = nextInLine(group.people, me)?.name ?? 'הבא בתור';
+  const passing = group.tasks.some((t) => t.assignee_id === me && !t.completed_at);
   const leave = () =>
     m.leave.mutateAsync(group.id).then(
       () => {
@@ -178,7 +180,7 @@ function Group({ group }: { group: GroupDetails }) {
         <p className="m-0">
           {last
             ? 'אין בקבוצה עוד חברים, ולכן היא תיסגר והמשימות שלה יימחקו. אי אפשר לשחזר אותן.'
-            : 'הגישה נפסקת מיד. המשימות נשארות בקבוצה, ומה שהיה אצלך יחזור לרשימה בלי אחראי, כולל התכנון שלו ביומן. חברי הקבוצה יקבלו על כך הודעה, וכדי לחזור צריך הזמנה חדשה.'}
+            : `הגישה נפסקת מיד, והמשימות נשארות בקבוצה.${passing ? ` המשימות הפתוחות שאצלך יעברו אוטומטית אל ${next}. התכנון, ההערות ותתי-המשימות שלך לא יעברו, ויימחקו.` : ''} חברי הקבוצה יקבלו על כך הודעה, וכדי לחזור צריך הזמנה חדשה.`}
         </p>
       </ConfirmDialog>
     </div>

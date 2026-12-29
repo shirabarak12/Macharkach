@@ -1,11 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { groupNameSchema, inviteLink, membersText, momentText, openTasksText, sharedFormSchema, updateText } from './groups';
+import { groupNameSchema, inviteLink, membersText, momentText, nextInLine, openTasksText, sharedFormSchema, updateText } from './groups';
 
 describe('groups', () => {
   it('writes an update without guessing anyone’s gender, also when the name is missing', () => {
     expect(updateText({ kind: 'assigned', title: 'חלב', actor: 'דנה' })).toBe('דנה: אפשר לקחת את ״חלב״?');
     expect(updateText({ kind: 'completed', title: 'חלב', actor: null })).toBe('״חלב״ הושלמה על ידי מישהו מהקבוצה');
     expect(updateText({ kind: 'left', title: 'הבית', actor: 'נועם' })).toBe('נועם כבר לא בקבוצה ״הבית״');
+    expect(updateText({ kind: 'joined', title: 'הבית', actor: 'נועם' })).toBe('הצטרפות חדשה לקבוצה ״הבית״: נועם');
+    const left = { kind: 'left', title: 'הבית', actor: 'נועם' } as const;
+    expect(updateText({ ...left, moved: { count: 2, toMe: true, name: 'דנה' } })).toBe('נועם כבר לא בקבוצה ״הבית״. 2 משימות פתוחות עברו אליך');
+    expect(updateText({ ...left, moved: { count: 1, toMe: false, name: 'דנה' } })).toContain('משימה פתוחה אחת עברה אל דנה');
     expect(updateText({ kind: 'declined', title: 'חלב', actor: 'נועם' })).toContain('בלי אחראי');
   });
   it('keeps the secret of a link after the #', () => {
@@ -28,4 +32,10 @@ describe('groups', () => {
   it('shows a moment in the user’s own time zone', () => {
     expect(momentText('2026-12-28T22:30:00Z', 'Asia/Jerusalem', '2026-12-29')).toBe('היום 00:30');
   });
+});
+
+it('the next in line is by the order of joining, and after the last comes the first', () => {
+  const people = ['a', 'b', 'c'].map((id) => ({ id, name: id }));
+  expect([nextInLine(people, 'a')?.id, nextInLine(people, 'c')?.id]).toEqual(['b', 'a']);
+  expect(nextInLine([{ id: 'a', name: 'a' }], 'a')).toBeNull();
 });
